@@ -309,6 +309,14 @@ cp .env.example .env.local                   # lo rellenarás en el siguiente pa
 <section id="installation" data-t="Levantarla paso a paso" data-part="2"><h2><span class="n">06</span>Levantar la aplicación, paso a paso</h2>
 <p class="lead">Hay dos caminos. El <b>A</b> descarga una imagen ya construida y es el más rápido; el <b>B</b> construye la imagen desde el código fuente. Elige uno.</p>
 
+<h3>Dónde está cada cosa</h3>
+<table><thead><tr><th>Recurso</th><th>Ruta</th></tr></thead><tbody>
+<tr><td>Código fuente (GitHub)</td><td><code>https://github.com/lnovoa2/shift88</code> (SSH: <code>git@github.com:lnovoa2/shift88.git</code>)</td></tr>
+<tr><td>Imagen (GitHub Container Registry)</td><td><code>ghcr.io/lnovoa2/shift88:latest</code>; para fijar una versión, <code>ghcr.io/lnovoa2/shift88:sha-&lt;commit&gt;</code>. La publica el pipeline en cada push a <code>main</code>.</td></tr>
+<tr><td>Repositorio de ejemplo (público)</td><td><code>https://github.com/lnovoa2/credit-desk</code>, opcional para probar la migración</td></tr>
+</tbody></table>
+<p><b>Permisos para descargar la imagen.</b> Si el paquete es privado, el propietario debe darte acceso en GitHub → Packages → <code>shift88</code> → Package settings → Manage access (rol <i>Read</i>). Después, con un token personal (classic) con el permiso <code>read:packages</code>: <code>echo &lt;TOKEN&gt; | docker login ghcr.io -u &lt;tu-usuario-github&gt; --password-stdin</code>. Si el paquete es público no hace falta login.</p>
+
 <h3>Camino A · Desde una imagen ya publicada (recomendado)</h3>
 <p>No necesitas clonar nada: solo Docker y la dirección de la imagen que te hayan facilitado (<code>ghcr.io/lnovoa2/shift88:latest</code>).</p>
 <h4>Paso 1 · Descarga la imagen y extrae los dos ficheros de arranque</h4>

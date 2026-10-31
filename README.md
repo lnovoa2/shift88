@@ -59,13 +59,14 @@ pre-migration/
 
 ## Repositorio De Ejemplo (.NET)
 
-Hay un repositorio .NET (ASP.NET Web Forms) disponible para probar shift88:
+Hay un repositorio .NET (ASP.NET Web Forms), opcional y publico, en el mismo GitHub para probar shift88:
 
 ```text
-git@github.com:lnovoa2/credit-desk.git
+https://github.com/lnovoa2/credit-desk.git
+git@github.com:lnovoa2/credit-desk.git   # SSH, requiere clave
 ```
 
-Se puede clonar desde el dashboard (paso de origen del asistente) o con `git clone`, y usarlo como entrada en `input/code/`.
+Al ser publico basta la URL HTTPS, sin clave SSH. Se puede clonar desde el dashboard (paso de origen del asistente) o con `git clone`, y usarlo como entrada en `input/code/`.
 
 ## Flujo De Migracion
 
@@ -498,6 +499,14 @@ El `from` debe ser un sender verificado en tu cuenta SendGrid (single sender ver
 | `MG_AUTH_ENABLED=1`, sesion expirada | Redirige a login | `mg login` de nuevo |
 
 ## Docker — Imagen Con API, Dashboard Y MCP CodeGraph
+
+| Recurso | Ruta |
+|---|---|
+| Codigo fuente | `https://github.com/lnovoa2/shift88` |
+| Imagen (GHCR) | `ghcr.io/lnovoa2/shift88:latest` (o `:sha-<commit>`), publicada por el pipeline en cada push a `main` |
+| Repo de ejemplo (publico, opcional) | `https://github.com/lnovoa2/credit-desk` |
+
+Si el paquete de GHCR es privado, el propietario debe dar acceso de lectura a cada usuario (GitHub → Packages → `shift88` → Package settings → Manage access) y el usuario ejecuta `echo <TOKEN> | docker login ghcr.io -u <usuario> --password-stdin` con un token con permiso `read:packages`.
 
 Este modo arranca la API FastAPI, el dashboard web y el servidor MCP de CodeGraph dentro de un unico contenedor. No requiere UI grafica ni Python local.
 
