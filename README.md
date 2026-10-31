@@ -548,15 +548,15 @@ Con Compose, extrae los ficheros de arranque de la propia imagen, rellena `SEM_I
 
 ```bash
 mkdir shift88 && cd shift88
-docker pull <registry>/<namespace>/shift88:<tag>
-docker run --rm <registry>/<namespace>/shift88:<tag> cat /app/deployment/docker-compose.user.yml > docker-compose.user.yml
-docker run --rm <registry>/<namespace>/shift88:<tag> cat /app/.env.example > .env.local
+docker pull ghcr.io/lnovoa2/shift88:latest
+docker run --rm ghcr.io/lnovoa2/shift88:latest cat /app/deployment/docker-compose.user.yml > docker-compose.user.yml
+docker run --rm ghcr.io/lnovoa2/shift88:latest cat /app/.env.example > .env.local
 docker compose -f docker-compose.user.yml --env-file .env.local up -d
 ```
 
 Compose crea `./data` y publica el dashboard solo en `127.0.0.1:8080`. Como alternativa, una sola orden `docker run`:
 
-Con Docker instalado, sustituye `<registry>/<namespace>/shift88:<tag>` por la imagen publicada. Para un registry privado, ejecuta antes `docker login <registry>`. El primer arranque descarga la imagen automaticamente:
+Con Docker instalado, usa la imagen publicada por el pipeline en `main` (`ghcr.io/lnovoa2/shift88:latest`, o `:sha-<commit>` para fijar una versión). Si el paquete en GHCR es privado, ejecuta antes `docker login <registry>`. El primer arranque descarga la imagen automaticamente:
 
 ```bash
 docker run -d --name shift88 --restart unless-stopped --init \
@@ -568,7 +568,7 @@ docker run -d --name shift88 --restart unless-stopped --init \
   -v shift88-home:/home/sem \
   -e HOME=/home/sem \
   -e MG_DASHBOARD_BIND=0.0.0.0 \
-  <registry>/<namespace>/shift88:<tag> \
+  ghcr.io/lnovoa2/shift88:latest \
   python /app/api/dashboard_api.py --allow-remote-bind
 ```
 

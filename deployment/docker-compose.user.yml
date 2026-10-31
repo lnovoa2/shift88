@@ -2,7 +2,7 @@ name: shift88
 
 # Standalone compose: runs a prebuilt image, no repository checkout required.
 #   1. Copy this file and .env.example (as .env.local) into an empty folder.
-#   2. Set SEM_IMAGE (e.g. ghcr.io/<org>/sem:<tag>) and COPILOT_GITHUB_TOKEN in .env.local.
+#   2. Set SEM_IMAGE (e.g. ghcr.io/lnovoa2/shift88:latest) and COPILOT_GITHUB_TOKEN in .env.local.
 #   3. docker compose -f docker-compose.user.yml --env-file .env.local up -d
 # The image already ships the default runtime and project configuration.
 # Data lives under ./data next to this file.
