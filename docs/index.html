@@ -259,7 +259,7 @@ cp .env.example .env.local                   # lo rellenarás en el siguiente pa
 <h3>Capa 1 · El fichero <code>.env.local</code> (lo único obligatorio)</h3>
 <p>Es el fichero donde dejas tus credenciales y los ajustes de arranque. Parte de la plantilla que viene con la imagen (o <code>cp .env.example .env.local</code> si usas el código fuente) y rellena:</p>
 <ul>
-<li><b><code>SEM_IMAGE</code></b> (solo con imagen publicada): la imagen que vas a ejecutar, con por ejemplo <code>ghcr.io/lnovoa2/shift88:latest</code>.</li>
+<li><b><code>SEM_IMAGE</code></b> (solo con imagen publicada): la imagen que vas a ejecutar, por ejemplo <code>ghcr.io/lnovoa2/shift88:latest</code>.</li>
 <li><b><code>MG_DASHBOARD_API_KEY</code></b>: una clave larga y aleatoria que protege el acceso. Si no la defines, Shift88 inventa una distinta en cada arranque y la escribe en los logs.</li>
 <li><b><code>COPILOT_GITHUB_TOKEN</code></b>: tu token con el permiso «Copilot Requests», si no vas a conectarte desde la pantalla Agents.</li>
 </ul>
