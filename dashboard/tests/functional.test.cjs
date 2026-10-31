@@ -45,7 +45,7 @@ function load(name, names, api = {}, elements = {}, dependencies = {}) {
     },
     require: path => path === './api' ? api : path === './render'
       ? {
-        esc: String, $: id => elements[id],
+        esc: String, $: id => elements[id], cleanStatus: s => String(s || '').toLowerCase(),
         loaderHtml: label => `<div class="sem-loader"><svg class="dl-car"></svg>${label}</div>`,
         setOptions(select, items, value) {
           const previous = select.value || value || '';
@@ -1065,4 +1065,13 @@ test('stack pre-migration submodule shows one row per library', () => {
   hooks.renderTasks({ status: 'running', phase: 'backend' });
   assert.equal(elements.stepsTitle.textContent, 'Agent steps');
   assert.match(tasks.innerHTML, /Analyst/);
+});
+
+test('A stopped run without output still counts as started so New migration stays available', () => {
+  const { derivePhase } = load('lifecycle', ['derivePhase']);
+  const data = status => ({ state: { data: { status } }, project_setup: { locked: false, start_allowed: true }, modules: { completion: {} } });
+  const stopped = derivePhase(data('stopped'));
+  assert.equal(stopped.phase, 'stopped');
+  assert.equal(stopped.started, true);
+  assert.equal(derivePhase(data('unknown')).started, false);
 });

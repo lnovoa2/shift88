@@ -58,7 +58,9 @@ export function derivePhase(data: OverviewResponse): Lifecycle {
   const pct = total > 0 ? Math.round(completed / total * 100) : 0;
   const terminalEvidence = !!run.finished_at || (run.exit_code !== undefined && run.exit_code !== null);
   const active = ACTIVE.includes(status) && !terminalEvidence;
-  const locked = !!setup?.locked;
+  // A run that already ended (stopped/failed) counts as started even when it left no output yet,
+  // so the progress panel keeps Resume and New migration available.
+  const locked = !!setup?.locked || (!active && (status === 'stopped' || FAILED.includes(status)));
   const base = { status, stopping: status === 'stopping', locked, run, setup, total, completed, pct };
 
   let phase: Phase;
