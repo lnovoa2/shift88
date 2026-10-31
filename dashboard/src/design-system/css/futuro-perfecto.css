@@ -1,0 +1,194 @@
+/* ================================================================
+   Futuro Perfecto — Componentes
+   Requiere css/tokens.css. Se carga DESPUES de design-system/css/components.css
+   y app-components.css si se quiere reutilizar su layout (los sobrescribe),
+   o en solitario para paginas nuevas.
+   ================================================================ */
+
+/* ── Base y efectos de era ── */
+body {
+  background: var(--bg); color: var(--text);
+  font-family: var(--font-body); line-height: var(--lh-base);
+  transition: background-color .3s;
+}
+body::before { /* rejilla (solo era 3) */
+  content: ""; position: fixed; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(var(--accent-rgb), calc(.1 * var(--grid))) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--accent-rgb), calc(.1 * var(--grid))) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+body::after { /* scanlines CRT (eras 0-1) */
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: var(--z-scanlines);
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, var(--scan)) 0 2px, transparent 2px 4px);
+}
+h1, h2, h3, .section-heading { font-family: var(--font-heading); }
+[data-era="0"] h2::before, [data-era="0"] .section-heading::before { content: "> "; }
+[data-era="3"] h1, [data-era="3"] h2 { letter-spacing: var(--ls-heading); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+
+/* Salto temporal al cambiar de era: anadir .shift al contenedor */
+.shift { animation: fp-shift var(--dur-shift) ease-out; }
+@keyframes fp-shift {
+  0%   { filter: brightness(2.4) saturate(1.6); transform: skewX(-1.2deg); }
+  100% { filter: none; transform: none; }
+}
+
+/* ── Superficies ── */
+.pn, .acard, .kpi-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 0 calc(var(--glow) * 1px) rgba(var(--accent-rgb), .3);
+  transition: background-color .3s, border-color var(--dur-base);
+}
+.pn { padding: var(--sp-5); }
+.acard:hover { box-shadow: var(--glow-shadow), var(--shadow); }
+
+/* ── Chip de era / estado ── */
+.chip {
+  display: inline-block; white-space: nowrap;
+  font: var(--fw-semibold) 1.05rem/1 var(--font-heading);
+  padding: 9px 14px; color: var(--accent); border: 1px solid var(--accent);
+  border-radius: var(--radius-pill); box-shadow: var(--glow-shadow);
+}
+
+/* ── Boton con estela (skew trails) ── */
+.btn {
+  position: relative; overflow: hidden;
+  font: var(--fw-semibold) 1.05rem/1 var(--font-heading);
+  height: 44px; padding: 0 22px 0 28px; border-radius: var(--radius-sm);
+  border: 1px solid var(--accent); background: transparent; color: var(--accent);
+  cursor: pointer; transition: transform var(--dur-fast), background var(--dur-base);
+}
+.btn::before, .btn::after {
+  content: ""; position: absolute; left: -6px; height: 3px; width: 0;
+  transform: skewX(-35deg); transition: width var(--dur-slide) var(--ease);
+}
+.btn::before { top: 15px; background: var(--accent2); }
+.btn::after  { top: 23px; background: var(--accent); transition-delay: .06s; }
+.btn:hover::before, .btn:hover::after,
+.btn:focus-visible::before, .btn:focus-visible::after { width: 24px; }
+.btn:active { transform: translateY(1px) scale(.98); }
+.btn-primary { background: var(--accent); color: var(--on-accent); }
+.btn-primary::before { background: rgba(255, 255, 255, .65); }
+.btn-primary::after  { background: var(--on-accent); }
+.btn-secondary { border-color: var(--border2); color: var(--text); }
+.btn-ghost { border-color: transparent; color: var(--muted); }
+
+/* ── Pista temporal (timeline con hitos de era) ── */
+.track { position: relative; height: 84px; margin: 22px 6px 6px; }
+.track-line, .track-fill { position: absolute; left: 0; top: 46px; height: 4px; border-radius: 2px; }
+.track-line { right: 0; background: var(--border); }
+.track-fill {
+  width: calc(var(--p, 0) * 100%); background: var(--grad-progress);
+  box-shadow: 0 0 calc(var(--glow) * 1px) var(--accent);
+}
+.track-mark {
+  position: absolute; top: 40px; width: 16px; height: 16px; margin-left: -8px;
+  border-radius: 50%; background: var(--bg); border: 2px solid var(--border);
+}
+.track-mark.on { background: var(--accent); border-color: var(--accent); }
+.track-mark span {
+  position: absolute; top: 22px; left: 50%; transform: translateX(-50%);
+  font-size: var(--fs-xs); color: var(--muted); white-space: nowrap;
+}
+.track-mark.cur span { color: var(--accent); }
+
+/* ── Anillo de progreso (r=44, circunferencia 276.5) ── */
+.ring { position: relative; width: 132px; height: 132px; flex: none; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 10; }
+.ring .tk { stroke: var(--border); }
+.ring .pg {
+  stroke: var(--accent); stroke-linecap: butt; stroke-dasharray: 276.5;
+  stroke-dashoffset: calc(276.5 * (1 - var(--p, 0)));
+  filter: drop-shadow(0 0 calc(var(--glow) * .5px) var(--accent));
+}
+[data-era="2"] .ring .pg, [data-era="3"] .ring .pg { stroke-linecap: round; }
+.ring b {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  font: var(--fw-semibold) 1.75rem/1 var(--font-heading); color: var(--accent);
+}
+.ring small { font: 400 var(--fs-2xs) var(--font-body); color: var(--muted); margin-top: 4px; }
+
+/* ── Barra segmentada (los segmentos se desvanecen con --seg) ── */
+.bar, .vbar-track {
+  position: relative; height: 10px; overflow: hidden;
+  border-radius: min(var(--rad), 6px); background: var(--border);
+}
+.bar > i, .vbar-fill {
+  display: block; height: 100%; background: var(--accent);
+  box-shadow: 0 0 calc(var(--glow) * 1px) var(--accent);
+  transition: width var(--dur-fill) var(--ease);
+}
+.bar::after {
+  content: ""; position: absolute; inset: 0; opacity: var(--seg);
+  background: repeating-linear-gradient(90deg, transparent 0 6px, var(--surface) 6px 8px);
+}
+
+/* ── Pasos de secuencia ── */
+.step {
+  display: grid; grid-template-columns: 118px 1fr 78px; gap: 10px; align-items: center;
+  padding: 8px 0; border-top: 1px solid var(--border);
+}
+.step:first-child { border-top: 0; }
+.step b { font: var(--fw-semibold) 1.05rem var(--font-heading); }
+.step em { font-style: normal; font-size: var(--fs-xs); color: var(--muted); text-align: right; }
+.step.act em { color: var(--accent); }
+@media (max-width: 520px) { .step { grid-template-columns: 96px 1fr 66px; } }
+
+/* ── Marcador LED (r rojo · a ambar · g verde) ── */
+.led {
+  background: #0a0a0c; border: 1px solid #2b2f36; border-radius: 4px; padding: 8px 12px;
+  font: 1.3rem/1.2 'Share Tech Mono', ui-monospace, monospace; letter-spacing: .08em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 8px currentColor;
+}
+.led.r { color: #ff4a3f; background: #1c0706; }
+.led.a { color: var(--yellow); background: #1c1304; }
+.led.g { color: var(--green); background: #06150b; }
+
+/* ── Registro / diario de a bordo ── */
+.log { font: var(--fs-sm)/1.7 var(--font-body); max-height: 210px; overflow: auto; }
+.log > div { display: flex; gap: 10px; }
+.log > div > span { color: var(--accent); flex: none; }
+[data-era="0"] .log { font-family: var(--font-mono); }
+
+/* ── Badges de severidad ── */
+.badge-danger { color: var(--sev-danger); background: var(--sev-danger-bg); }
+.badge-warn   { color: var(--sev-warn);   background: var(--sev-warn-bg); }
+.badge-info   { color: var(--sev-info);   background: var(--sev-info-bg); }
+.badge-ok     { color: var(--sev-ok);     background: var(--sev-ok-bg); }
+
+/* ── Toast de salto temporal ── */
+.toast {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  transform: translate(-50%, 30px); opacity: 0; pointer-events: none;
+  z-index: var(--z-toast); max-width: 92vw; padding: 12px 18px;
+  border: 1px solid var(--accent); background: var(--surface); color: var(--accent);
+  border-radius: min(var(--rad), 12px); box-shadow: var(--glow-shadow);
+  font: var(--fw-semibold) 1.05rem var(--font-heading); transition: .35s;
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ── Paneles de codigo legacy / moderno ── */
+.code-legacy { background: #020a04; border-color: #12361c; color: #3dff7a; text-shadow: 0 0 6px rgba(61, 255, 122, .6); }
+.code-legacy pre { background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 2px, transparent 2px 4px); }
+.code-modern { background: var(--surface); }
+.code-modern .k { color: var(--yellow); } .code-modern .t { color: var(--blue); }
+.code-modern .c { color: #7c8594; }      .code-modern .n { color: #ff8a4c; }
+
+/* ── Titulo de ignicion (subrayado animado) ── */
+.h-ignite { position: relative; display: inline-block; padding-bottom: 16px; }
+.h-ignite::before, .h-ignite::after {
+  content: ""; position: absolute; left: 0; height: 4px; border-radius: 2px;
+  transform-origin: left; animation: fp-ignite 3.2s ease-out 1 both;
+}
+.h-ignite::before { bottom: 8px; width: 100%; background: var(--grad-ignition); }
+.h-ignite::after  { bottom: 0; width: 72%; background: linear-gradient(90deg, var(--yellow), var(--blue) 80%, transparent); animation-delay: .15s; }
+@keyframes fp-ignite { from { transform: scaleX(0); } }
+
+/* ── Movimiento reducido ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

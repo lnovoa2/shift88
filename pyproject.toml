@@ -1,0 +1,101 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sem"
+version = "0.2.0"
+description = "Agent-orchestrated migration engine, API and CLI."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "PyYAML>=6.0",
+  "psutil>=5.9; sys_platform == 'win32'",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "python-multipart>=0.0.9",
+  "python-dotenv>=1.0",
+  "httpx>=0.27",
+  "PyJWT>=2.8",
+  "slowapi>=0.1.9",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.6",
+]
+
+[project.scripts]
+sem-check = "check_project:main"
+sem-clean = "clean_project:main"
+sem-intake = "doc_intake.__main__:main"
+mg = "mg:main"
+sem-wizard = "setup_wizard:main"
+
+[tool.setuptools]
+py-modules = [
+  "agent_activity_monitor",
+  "agent_config",
+  "agent_step",
+  "code_analysis",
+  "config_store",
+  "mg_auth",
+  "clean_project",
+  "check_project",
+  "codegraph_scope",
+  "container_user",
+  "db_evidence",
+  "docker_workspace",
+  "env_config",
+  "error_groups",
+  "git_url_guard",
+  "headless_engine",
+  "input_importer",
+  "java_code_guard",
+  "legacy_doc_prep_adapter",
+  "library_guard",
+  "llm_settings",
+  "migration_context",
+  "migration_core",
+  "mg",
+  "module_order",
+  "module_order_runner",
+  "output_git",
+  "process_utils",
+  "project_setup",
+  "runtime_launcher_config",
+  "setup_wizard",
+  "skill_semantic_review",
+  "stack_builder",
+  "stack_builder_model",
+  "stack_builder_packages",
+  "stack_builder_security",
+  "stack_coherence",
+  "stack_pre_migration",
+  "stack_validation",
+  "target_stack",
+  "terminal_summary",
+  "traceability",
+  "tracing",
+  "workspace",
+  "workspace_lock",
+]
+package-dir = {"" = "scripts"}
+
+[tool.setuptools.packages.find]
+where = ["scripts"]
+include = ["doc_intake*", "providers*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["scripts"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501", "E402"]

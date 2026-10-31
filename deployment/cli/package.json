@@ -1,0 +1,9 @@
+{
+  "name": "sem-runtime-tools",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "@colbymchenry/codegraph": "0.9.7",
+    "@github/copilot": "1.0.98"
+  }
+}

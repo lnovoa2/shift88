@@ -1,0 +1,77 @@
+# Shape reference only. Split into individual files and resolve every placeholder.
+manifest:
+  version: 1
+  stack:
+    id: "{{ stack_id }}"
+    status: ACTIVE
+  skills:
+    common: inherit
+    specific:
+      - "{{ stack_dir }}/skills/{{ stack_dir_name }}-stack-definition.yaml"
+  mandatory_skills: {}
+
+capabilities:
+  version: 1
+  capabilities:
+    application:
+      default_active: true
+      description: "{{ workload-specific capability and selection trigger }}"
+      skills:
+        - "{{ stack_dir }}/skills/{{ technology }}-conventions-policy.yaml"
+
+definition:
+  version: 1
+  id: "{{ stack_dir_name }}-stack-definition"
+  title: "{{ stack_name }} Stack Definition"
+  status: ACTIVE
+  purpose: Concrete target facts, ownership and verification for this stack.
+  target_stack_definition:
+    stack:
+      id: "{{ stack_id }}"
+      version: 1
+      name: "{{ stack_name }}"
+      status: ACTIVE
+      description: "{{ description }}"
+    language:
+      id: "{{ language }}"
+    workload: "{{ workload }}"
+    toolchain:
+      versions: "{{ explicit compatible runtime/framework versions }}"
+      bootstrap: "{{ package manager, manifests and scaffold procedure }}"
+      testing: "{{ test framework, local setup and risk-based strategy }}"
+    architecture:
+      summary: "{{ concrete layers, ownership and source tree }}"
+    generation:
+      output_path: output/generated
+    validators:
+      - id: "{{ validator_id }}"
+        kind: "{{ build or test or lint or contract or static or security }}"
+        command: "{{ exact server-approved command from specification }}"
+        working_dir: "{{ project-root-relative generated directory }}"
+        gate: required
+    agent_directives:
+      analyst: "{{ selection and task-pack planning instructions }}"
+      backend: "{{ implementation or explicit no-work instructions }}"
+      frontend: "{{ implementation or explicit no-work instructions }}"
+      validator: "{{ concrete evidence and failure conditions }}"
+      fix: "{{ minimal fix and revalidation instructions }}"
+  checklist:
+    when: Always for this selected target stack.
+    analyst: ["{{ complete effective analyst instructions }}"]
+    backend: ["{{ complete effective backend instructions or no-work rule }}"]
+    frontend: ["{{ complete effective frontend instructions or no-work rule }}"]
+    validator: ["{{ complete effective validation instructions }}"]
+    fix: ["{{ complete effective fix instructions }}"]
+
+policy:
+  version: 1
+  id: "{{ technology }}-conventions-policy"
+  title: "{{ technology }} Conventions"
+  status: ACTIVE
+  purpose: "{{ one technology-specific concern, not duplicated core governance }}"
+  checklist:
+    when: "{{ exact evidence trigger }}"
+    analyst: ["{{ when to select this skill and required task-pack evidence }}"]
+    backend: ["{{ concrete framework-specific implementation rule if applicable }}"]
+    validator: ["{{ observable failure condition and evidence }}"]
+    fix: ["{{ smallest technology-specific correction and revalidation }}"]

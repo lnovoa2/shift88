@@ -1,0 +1,175 @@
+version: 1
+id: owasp-web-security-policy
+title: OWASP Web Security Policy
+name: owasp-web-security-policy
+stack: java-spring
+status: ACTIVE
+extends: orchestration/skills/owasp-security-baseline.yaml
+purpose: >
+  OWASP Top 10 security rules specific to Java Spring Boot backend and its frontend consumers.
+  Extends owasp-security-baseline. Provides concrete Spring patterns and validator queries.
+
+rules:
+  A01_broken_access_control:
+    - SecurityFilterChain must not contain anyRequest().permitAll(). Public endpoints must be explicitly listed with .requestMatchers(...).permitAll(); everything else defaults to authenticated.
+    - Do not use deprecated WebSecurityConfigurerAdapter — use SecurityFilterChain bean.
+    - Method-level security (@PreAuthorize, @Secured) is additive, not a replacement for filter-chain configuration.
+    - Controller methods must not return protected data when Authentication is null or anonymous.
+
+  A02_cryptographic_failures:
+    - JWT signing secret must come from application.properties or application.yml via @Value or environment injection — never a string literal in @Bean configuration.
+    - Do not use HS256 with a secret shorter than 32 bytes.
+    - Do not store session tokens in HttpSession when stateless JWT is declared — SessionCreationPolicy.STATELESS must be set.
+
+  A03_injection:
+    - Use JpaRepository query methods or @Query with named/positional parameters exclusively.
+    - EntityManager.createNativeQuery with string concatenation is forbidden.
+    - JdbcTemplate.query/update must use the ? placeholder form — never String.format or + concatenation in the SQL argument.
+    - No @Query(nativeQuery = true) with user-controlled fragments.
+
+  A05_security_misconfiguration:
+    - Spring Actuator: expose only health and info endpoints without auth. All other actuator endpoints (/actuator/env, /actuator/beans, /actuator/heapdump) must require authentication or be excluded.
+    - Default value: management.endpoints.web.exposure.include=health,info
+    - Remove Spring Boot default error page stack traces from production: server.error.include-stacktrace=never, server.error.include-message=never.
+    - CORS: configure CorsConfigurationSource bean with explicit allowedOrigins — never allowedOriginPatterns("*") on authenticated endpoints.
+
+  A07_authentication_failures:
+    - Spring Security must return 401 for missing/invalid JWT — configure authenticationEntryPoint returning JSON {"error":"unauthorized"}, not a redirect.
+    - JWT filter must call SecurityContextHolder.clearContext() on validation failure before returning 401.
+    - If the service exposes a credential endpoint (login, OTP verify), add rate limiting via a filter or bucket4j before the controller.
+
+  A09_logging_failures:
+    - Use SLF4J with structured MDC for auth failure logs including remoteAddr, requestUri and reason fields.
+    - Never log HttpServletRequest parameters wholesale — they may contain credentials.
+    - Log at WARN level for auth failures, ERROR only for unexpected exceptions.
+
+validation_queries:
+  A01_open_wildcard_access:
+    command: "grep -rniE 'anyRequest\\(\\)\\.permitAll\\(\\)' src/main/java"
+    working_dir: output/generated/backend
+    fail_if: output is non-empty
+  A01_deprecated_adapter:
+    command: "grep -rniE 'WebSecurityConfigurerAdapter' src/main/java"
+    working_dir: output/generated/backend
+    fail_if: output is non-empty
+  A03_native_query_concatenation:
+    command: "grep -rniE 'createNativeQuery\\s*\\(' src/main/java"
+    working_dir: output/generated/backend
+    fail_if: a hit builds its SQL by string concatenation or user input
+  A03_native_query_annotation:
+    command: "grep -rniE 'nativeQuery\\s*=\\s*true' src/main/java"
+    working_dir: output/generated/backend
+    warn_if: output is non-empty
+  A02_hardcoded_jwt_secret:
+    command: "grep -rniE '(secret|signing.?key)\\s*=\\s*\"[^$]' src/main/java src/main/resources"
+    working_dir: output/generated/backend
+    fail_if: output is non-empty
+  A05_actuator_wildcard:
+    command: "grep -rniE 'exposure\\.include\\s*=\\s*\\*' src/main/resources"
+    working_dir: output/generated/backend
+    fail_if: output is non-empty
+  A05_stacktrace_exposure:
+    command: "grep -rniE 'include-stacktrace\\s*=\\s*(always|on.?param)' src/main/resources"
+    working_dir: output/generated/backend
+    fail_if: output is non-empty
+
+agent_responsibilities:
+  analyst:
+    - If the submodule exposes a protected REST endpoint, add Spring Security filter-chain auth as an acceptance criterion.
+    - If legacy code contains JDBC string concatenation, flag as A03/HIGH and require parameterised migration.
+    - If Actuator is present, check configured exposure and flag non-health/info endpoints as A05/MEDIUM.
+    - If no external auth is available, specify internal JWT minimum for protected APIs per api-first-security-policy.
+  backend:
+    - Every protected controller mapping must be covered by the SecurityFilterChain — no implicit open access.
+    - Use JpaRepository or named @Query parameters for all data access. Forbidden: createNativeQuery with user input.
+    - Configure SessionCreationPolicy.STATELESS when JWT auth is declared.
+    - Return structured 401 JSON from authenticationEntryPoint — no redirect.
+    - Use SLF4J MDC with remoteAddr and requestUri on auth failures.
+  frontend:
+    - Consume the Authorization Bearer scheme as declared in OpenAPI securitySchemes.
+    - Do not cache tokens in localStorage without CSP protection — prefer in-memory or sessionStorage with short expiry.
+    - Do not render raw API error messages as HTML — display a generic message, log detail to console in dev mode only.
+  validator:
+    - FAIL if anyRequest().permitAll() is found in SecurityFilterChain.
+    - FAIL if createNativeQuery is used with string concatenation.
+    - FAIL if Actuator exposes endpoints beyond health and info without auth.
+    - FAIL if the JWT signing secret is a string literal in source code.
+    - WARN if include-stacktrace is not set to never in production profile.
+    - Run all validation_queries above and attach output as evidence in the report.
+  fix:
+    - Replace anyRequest().permitAll() with explicit public endpoint matchers — do not remove the security config.
+    - Replace native query concatenation with @Query named parameters.
+    - Restrict Actuator exposure to health,info in application.properties.
+    - Do not patch security defects by removing tests or disabling the security filter.
+checklist:
+  when: "Java Spring Boot backend or its frontend consumers touch security, data access, Actuator, CORS, error handling, authentication or logging (extends owasp-security-baseline)."
+  analyst:
+    - "If the submodule exposes a protected REST endpoint: add Spring Security filter-chain auth as an acceptance criterion."
+    - "If legacy code contains JDBC string concatenation: flag it as A03/HIGH and require parameterised migration."
+    - "If Actuator is present: check the configured exposure and flag non-health/info endpoints as A05/MEDIUM."
+    - "If no external auth is available: specify the internal JWT minimum for protected APIs per api-first-security-policy."
+  backend:
+    - "Cover every protected controller mapping with the SecurityFilterChain; no implicit open access."
+    - "Use JpaRepository or named @Query parameters for all data access; never createNativeQuery with user input."
+    - "Configure SessionCreationPolicy.STATELESS when JWT auth is declared."
+    - "Return structured 401 JSON from authenticationEntryPoint; never a redirect."
+    - "Use SLF4J MDC with remoteAddr and requestUri on auth failures."
+    - "A01: Never put anyRequest().permitAll() in the SecurityFilterChain; list public endpoints explicitly with .requestMatchers(...).permitAll(); everything else defaults to authenticated."
+    - "A01: Never use the deprecated WebSecurityConfigurerAdapter; use a SecurityFilterChain bean."
+    - "A01: Treat method-level security (@PreAuthorize, @Secured) as additive, never as a replacement for filter-chain configuration."
+    - "A01: Never return protected data from controller methods when Authentication is null or anonymous."
+    - "A02: Take the JWT signing secret from application.properties or application.yml via @Value or environment injection; never a string literal in @Bean configuration."
+    - "A02: Never use HS256 with a secret shorter than 32 bytes."
+    - "A02: Never store session tokens in HttpSession when stateless JWT is declared; set SessionCreationPolicy.STATELESS."
+    - "A03: Use JpaRepository query methods or @Query with named/positional parameters exclusively."
+    - "A03: Never use EntityManager.createNativeQuery with string concatenation or user input."
+    - "A03: Use the ? placeholder form in JdbcTemplate.query/update; never String.format or + concatenation in the SQL argument."
+    - "A03: Never use @Query(nativeQuery = true) with user-controlled fragments."
+    - "A05: Expose only Actuator health and info without auth (default management.endpoints.web.exposure.include=health,info); all other actuator endpoints (/actuator/env, /actuator/beans, /actuator/heapdump) require authentication or are excluded."
+    - "A05: Remove default error page stack traces from production: server.error.include-stacktrace=never, server.error.include-message=never."
+    - "A05: Configure a CorsConfigurationSource bean with explicit allowedOrigins; never allowedOriginPatterns(\"*\") on authenticated endpoints."
+    - "A07: Return 401 for missing/invalid JWT via an authenticationEntryPoint returning JSON {\"error\":\"unauthorized\"}, never a redirect."
+    - "A07: Call SecurityContextHolder.clearContext() in the JWT filter on validation failure before returning 401."
+    - "A07: If the service exposes a credential endpoint (login, OTP verify): add rate limiting via a filter or bucket4j before the controller."
+    - "A09: Log auth failures with SLF4J structured MDC including remoteAddr, requestUri and reason fields, at WARN level; use ERROR only for unexpected exceptions."
+    - "A09: Never log HttpServletRequest parameters wholesale; they may contain credentials."
+  frontend:
+    - "Consume the Authorization Bearer scheme as declared in OpenAPI securitySchemes."
+    - "Never cache tokens in localStorage without CSP protection; prefer in-memory or sessionStorage with short expiry."
+    - "Never render raw API error messages as HTML; display a generic message and log detail to console in dev mode only."
+  validator:
+    - "FAIL if anyRequest().permitAll() is found in SecurityFilterChain."
+    - "FAIL if createNativeQuery is used with string concatenation."
+    - "FAIL if Actuator exposes endpoints beyond health and info without auth."
+    - "FAIL if the JWT signing secret is a string literal in source code."
+    - "WARN if include-stacktrace is not set to never in the production profile."
+    - "Run all validation queries and attach output as evidence in the report."
+    - "Run with working_dir output/generated/backend and attach output: A01_open_wildcard_access `grep -rniE 'anyRequest\\(\\)\\.permitAll\\(\\)' src/main/java` (fail if non-empty)."
+    - "A01_deprecated_adapter `grep -rniE 'WebSecurityConfigurerAdapter' src/main/java` (fail if non-empty)."
+    - "A03_native_query_concatenation `grep -rniE 'createNativeQuery\\s*\\(' src/main/java` (review every hit; fail each call whose SQL is built by string concatenation or user input); A03_native_query_annotation `grep -rniE 'nativeQuery\\s*=\\s*true' src/main/java` (warn if non-empty)."
+    - "A02_hardcoded_jwt_secret `grep -rniE '(secret|signing.?key)\\s*=\\s*\"[^$]' src/main/java src/main/resources` (fail if non-empty)."
+    - "A05_actuator_wildcard `grep -rniE 'exposure\\.include\\s*=\\s*\\*' src/main/resources` (fail if non-empty); A05_stacktrace_exposure `grep -rniE 'include-stacktrace\\s*=\\s*(always|on.?param)' src/main/resources` (fail if non-empty)."
+  fix:
+    - "Replace anyRequest().permitAll() with explicit public endpoint matchers; never remove the security config."
+    - "Replace native query concatenation with @Query named parameters."
+    - "Restrict Actuator exposure to health,info in application.properties."
+    - "Never patch security defects by removing tests or disabling the security filter."
+    - "A01: Never put anyRequest().permitAll() in the SecurityFilterChain; list public endpoints explicitly with .requestMatchers(...).permitAll(); everything else defaults to authenticated."
+    - "A01: Never use the deprecated WebSecurityConfigurerAdapter; use a SecurityFilterChain bean."
+    - "A01: Treat method-level security (@PreAuthorize, @Secured) as additive, never as a replacement for filter-chain configuration."
+    - "A01: Never return protected data from controller methods when Authentication is null or anonymous."
+    - "A02: Take the JWT signing secret from application.properties or application.yml via @Value or environment injection; never a string literal in @Bean configuration."
+    - "A02: Never use HS256 with a secret shorter than 32 bytes."
+    - "A02: Never store session tokens in HttpSession when stateless JWT is declared; set SessionCreationPolicy.STATELESS."
+    - "A03: Use JpaRepository query methods or @Query with named/positional parameters exclusively."
+    - "A03: Never use EntityManager.createNativeQuery with string concatenation or user input."
+    - "A03: Use the ? placeholder form in JdbcTemplate.query/update; never String.format or + concatenation in the SQL argument."
+    - "A03: Never use @Query(nativeQuery = true) with user-controlled fragments."
+    - "A05: Expose only Actuator health and info without auth (default management.endpoints.web.exposure.include=health,info); all other actuator endpoints (/actuator/env, /actuator/beans, /actuator/heapdump) require authentication or are excluded."
+    - "A05: Remove default error page stack traces from production: server.error.include-stacktrace=never, server.error.include-message=never."
+    - "A05: Configure a CorsConfigurationSource bean with explicit allowedOrigins; never allowedOriginPatterns(\"*\") on authenticated endpoints."
+    - "A07: Return 401 for missing/invalid JWT via an authenticationEntryPoint returning JSON {\"error\":\"unauthorized\"}, never a redirect."
+    - "A07: Call SecurityContextHolder.clearContext() in the JWT filter on validation failure before returning 401."
+    - "A07: If the service exposes a credential endpoint (login, OTP verify): add rate limiting via a filter or bucket4j before the controller."
+    - "A09: Log auth failures with SLF4J structured MDC including remoteAddr, requestUri and reason fields, at WARN level; use ERROR only for unexpected exceptions."
+    - "A09: Never log HttpServletRequest parameters wholesale; they may contain credentials."

@@ -1,0 +1,19 @@
+{
+  "name": "cli:stop",
+  "kind": "cli",
+  "description": "Stop the active run (terminates the current agent step). No innocuous variant.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg stop",
+      "cwd": ".",
+      "safe": false,
+      "effect": "Requests stop, persists stop_requested and kills the agent subprocess; state moves stopping -> stopped. The dashboard Stop/attention and the terminal-summary modal reflect it.",
+      "realCommand": "./mg stop"
+    },
+    {
+      "action": "goto",
+      "url": "#/overview"
+    }
+  ]
+}

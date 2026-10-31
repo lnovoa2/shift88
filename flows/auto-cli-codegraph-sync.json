@@ -1,0 +1,19 @@
+{
+  "name": "cli:codegraph-sync",
+  "kind": "cli",
+  "description": "Synchronize the scoped CodeGraph index (legacy + target). The engine auto-runs this before each submodule; no innocuous variant.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg codegraph sync",
+      "cwd": ".",
+      "safe": false,
+      "effect": "Rebuilds/updates pre-migration/codegraph/{legacy,target}. Dashboard equivalent is POST /api/codegraph-sync; index health surfaces in GET /api/doctor.",
+      "realCommand": "./mg codegraph sync"
+    },
+    {
+      "action": "goto",
+      "url": "#/overview"
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+name: sem
+
+# Docker routes are defined once here and reused by environment and bind mounts.
+# Override host and container sides independently through MG_* variables.
+x-sem-paths:
+  input-host: &input_host ${MG_INPUT_HOST:-${MG_WORKSPACE:-..}/input}
+  input-container: &input_container /app/input
+  output-host: &output_host ${MG_OUTPUT_HOST:-${MG_WORKSPACE:-..}/output}
+  output-container: &output_container /app/output
+  pre-migration-host: &pre_migration_host ${MG_PRE_MIGRATION_HOST:-${MG_WORKSPACE:-..}/pre-migration}
+  pre-migration-container: &pre_migration_container /app/pre-migration
+  legacy-code-host: &legacy_code_host ${MG_LEGACY_CODE_HOST:-${MG_INPUT_HOST:-${MG_WORKSPACE:-..}/input}/code}
+  legacy-code-container: &legacy_code_container ${MG_LEGACY_CODE_CONTAINER_PATH:-/app/input/code}
+  # Empty means derive from the configured code/input roots in MigrationPaths.
+  legacy-libs-container: &legacy_libs_container ${MG_LEGACY_LIBS_CONTAINER_PATH:-}
+  migrated-libs-container: &migrated_libs_container ${MG_MIGRATED_LIBS_CONTAINER_PATH:-}
+  generated-code-host: &generated_code_host ${MG_GENERATED_CODE_HOST:-${MG_OUTPUT_HOST:-${MG_WORKSPACE:-..}/output}/generated}
+  generated-code-container: &generated_code_container ${MG_GENERATED_CODE_CONTAINER_PATH:-/app/output/generated}
+  legacy-graph-host: &legacy_graph_host ${MG_LEGACY_GRAPH_HOST:-${MG_PRE_MIGRATION_HOST:-${MG_WORKSPACE:-..}/pre-migration}/codegraph/legacy}
+  legacy-graph-container: &legacy_graph_container ${MG_LEGACY_GRAPH_CONTAINER_PATH:-/app/pre-migration/codegraph/legacy}
+  target-graph-host: &target_graph_host ${MG_TARGET_GRAPH_HOST:-${MG_PRE_MIGRATION_HOST:-${MG_WORKSPACE:-..}/pre-migration}/codegraph/target}
+  target-graph-container: &target_graph_container ${MG_TARGET_GRAPH_CONTAINER_PATH:-/app/pre-migration/codegraph/target}
+
+services:
+  mg:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: ${MG_IMAGE:-sem:latest}
+    restart: unless-stopped
+    # PID 1 reaps the agent subprocesses (otherwise <defunct> processes pile up) and
+    # forwards SIGTERM; the grace period lets a running migration stop cleanly.
+    init: true
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      # .env.local takes precedence (gitignored, holds real credentials).
+      # Fall back to .env when .env.local is absent (CI, Docker Hub, etc.).
+      - path: ../.env
+        required: false
+      - path: ../.env.local
+        required: false
+    # Runs as uid 1000 (sem). SSH keys are mounted at /home/sem/.ssh-host
+    # and copied at startup with strict permissions.
+    environment:
+      SEM_IN_CONTAINER: "1"
+      SEM_PROJECT_ROOT: /app
+      SEM_RUNTIME_CONFIG: /config/runtime.yaml
+      # Container paths are separate from local SEM_* variables, which may be relative.
+      SEM_LEGACY_CODE_ROOT: *legacy_code_container
+      SEM_LEGACY_LIBS_ROOT: *legacy_libs_container
+      SEM_MIGRATED_LIBS_ROOT: *migrated_libs_container
+      SEM_GENERATED_CODE_ROOT: *generated_code_container
+      SEM_LEGACY_GRAPH_ROOT: *legacy_graph_container
+      SEM_TARGET_GRAPH_ROOT: *target_graph_container
+      SHIFT88_STACK_IMPORT_ROOTS: /stack-imports
+      MG_DASHBOARD_PORT: ${MG_DASHBOARD_PORT:-8080}
+      MG_DASHBOARD_BIND: ${MG_DASHBOARD_BIND:-0.0.0.0}
+      USER: ${USER:-sem}
+      HOME: /home/sem
+      # Auth vars (MG_AUTH_ENABLED, MG_ALLOWED_EMAILS, MG_JWT_SECRET, MG_EMAIL_*,
+      # MG_OTP_*, MG_SMTP_*) are loaded from env_file above — no defaults here
+      # to avoid overriding the .env values with empty strings.
+    ports:
+      - "${MG_DASHBOARD_PORT:-8080}:${MG_DASHBOARD_PORT:-8080}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - type: bind
+        source: *input_host
+        target: *input_container
+      - type: bind
+        source: *output_host
+        target: *output_container
+      - type: bind
+        source: *pre_migration_host
+        target: *pre_migration_container
+      # Optional independent host roots; defaults follow MG_WORKSPACE.
+      - type: bind
+        source: *legacy_code_host
+        target: *legacy_code_container
+      - type: bind
+        source: *generated_code_host
+        target: *generated_code_container
+      - type: bind
+        source: *legacy_graph_host
+        target: *legacy_graph_container
+      - type: bind
+        source: *target_graph_host
+        target: *target_graph_container
+      - ${MG_WORKSPACE:-..}/project.config.json:/app/project.config.json:rw
+      - ${MG_CONFIG:-../orchestration/runtime.config.yaml}:/config/runtime.yaml:rw
+      # Stacks registered by the Stack builder live outside the container (override with MG_STACKS_DIR)
+      # and are discovered, validated and hooked into the orchestrator at every start.
+      - ${MG_STACKS_DIR:-../orchestration/target-stacks}:/app/orchestration/target-stacks:rw
+      # Existing customer packages are mounted read-only; the UI uses the pod path.
+      - ${MG_STACK_IMPORTS_DIR:-../stack-imports}:/stack-imports:ro
+      # Host SSH keys are mounted read-only and copied into /home/sem/.ssh at
+      # startup: Windows bind mounts expose them as 0777 and ssh ignores keys with
+      # open permissions ("UNPROTECTED PRIVATE KEY").
+      - ${SSH_DIR:-~/.ssh}:/home/sem/.ssh-host:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "7"
+    # Uses the image default CMD (the FastAPI dashboard). For CLI use:
+    #   docker compose run --rm mg mg <command>
+    # umask 0 ensures output/logs files are world-writable so the host CLI
+    # (mg stop, mg logs) can read and write them alongside the container.
+    # The image entrypoint prepares SSH before executing this command.
+    command:
+      - sh
+      - -c
+      - >-
+        chmod 666 /app/project.config.json /config/runtime.yaml 2>/dev/null || true;
+        umask 0 && exec python /app/api/dashboard_api.py --allow-remote-bind

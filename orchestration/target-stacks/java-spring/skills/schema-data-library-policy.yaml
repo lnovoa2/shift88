@@ -1,0 +1,179 @@
+version: 1.0
+id: schema-data-library-policy
+title: Schema Data Library Policy
+status: ACTIVE
+
+purpose: >
+  Stack-wide rule for every profile (application or library): each relational
+  schema a migrated artifact accesses gets its data layer (JPA entities and base
+  Spring Data repositories) from a dedicated Maven/JAR data library, one per
+  schema. Every schema with DDL in input/db gets its complete data library
+  (all tables and views) from the stack pre-migration task
+  `schema-data-libraries` before the first submodule; the orchestrator builds
+  it, copies it to input/libs/<schema-key>-data and keeps its sources in
+  output/generated/schema-data-libraries/<schema-key>-data, published with the
+  migrated code. The artifact reuses a data
+  library it already receives (input/libs or transitively through a
+  dependency) and depends on it with compile scope so its own consumers
+  inherit it transitively; only schemas without DDL get a library generated
+  inside a submodule. Queries and repository extensions belong to the
+  consumer.
+
+applies_when:
+  - the migrated application or library reads or writes relational database objects
+  - schema evidence comes from input/db or is derived from legacy code (embedded SQL, ORM mappings)
+
+rules:
+  - id: SDL-001
+    requirement: >
+      Applies to every application and library profile. Group every database
+      object the artifact uses by schema: DDL schema qualifier or owner, ORM
+      schema attribute or owner prefix in embedded SQL; unqualified objects
+      belong to the default schema. Schema evidence may come from input/db or be
+      derived from legacy code.
+  - id: SDL-002
+    requirement: >
+      Reuse first. If a dependency the artifact already uses (an input/libs
+      library or a generated library, e.g. a shared common library) brings the
+      schema's data library transitively, access the schema through it and never
+      declare or regenerate it. Otherwise, if input/libs/<lib_id>/ holds a data
+      library for that schema, declare its exact Maven coordinates (never
+      systemPath or input/libs paths). Never copy its entities; record objects it
+      lacks as NEEDS_REVIEW gaps for the library owner.
+  - id: SDL-003
+    requirement: >
+      Otherwise (only a schema without DDL in input/db, so without a
+      pre-migration library) generate one independent Maven/JAR project per
+      schema under
+      `output/generated/data-libraries/<schema-key>`
+      (artifactId `<schema-key>-data`, groupId the project backend group,
+      packages `<group>.data.<schema-key>.entity` and `.repository`), listed as
+      a module of the aggregator `pom.xml` (packaging pom) in that root.
+  - id: SDL-004
+    requirement: >
+      The data library contains only schema-faithful JPA entities and
+      @Embeddable keys (jpa-persistence-policy entity rules, exact
+      @Table(schema = ...)), one Spring Data repository interface per entity
+      extending JpaRepository<Entity, Id> without custom queries, and one
+      auto-configuration (@AutoConfiguration,
+      @AutoConfigureOrder(Ordered.HIGHEST_PRECEDENCE),
+      @AutoConfigurationPackage(basePackageClasses = ...)) registered in
+      META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+      so Spring Boot scans its entities and repositories in any consumer. It
+      never contains DataSource, EntityManagerFactory or transaction manager
+      beans, application properties, services, ports, adapters, controllers,
+      domain logic, Flyway/DDL, @EnableJpaRepositories, @EntityScan or
+      @SpringBootApplication.
+  - id: SDL-005
+    requirement: >
+      Pre-migration data library. Before the documented submodules, the stack
+      pre-migration task `schema-data-libraries` (run by the orchestrator as the
+      first synthetic submodule, 00-Stack-pre-migration) generates, per schema with DDL in input/db, one standalone Maven/JAR
+      project mapping every table and view of the schema (not only the objects
+      a submodule uses), with SCHEMA-INVENTORY.md (per object: entity, key,
+      key generation and status). The orchestrator builds it, checks that every
+      table and view is mapped or recorded as a NEEDS_REVIEW gap, copies it to
+      input/libs/<schema-key>-data and installs it in the local Maven
+      repository; agents never install it. Its sources stay in
+      output/generated/schema-data-libraries/<schema-key>-data, an
+      orchestrator-owned copy published with the migrated code: read-only for
+      agents, never a module of another aggregator and never referenced by
+      path. Submodules reuse it through SDL-002
+      and never regenerate, modify, copy or extend it; objects it lacks are
+      NEEDS_REVIEW gaps (delete the promoted directory to regenerate it on the
+      next run). Views are read-only entities (Hibernate @Immutable) keyed by
+      an evidenced unique key; a table or view without an evidenced primary,
+      unique or approved natural key is not mapped and is recorded as a
+      NEEDS_REVIEW gap. Stored procedures, functions, packages and triggers are
+      never part of a data library; their adapters stay in the consumer. A
+      library generated by a submodule (SDL-003, schema without DDL) maps only
+      the objects legacy code evidences, records a DDL gap, and later
+      submodules add only newly evidenced objects, never duplicating a mapped
+      one. Never map objects absent from schema evidence.
+  - id: SDL-006
+    requirement: >
+      The artifact declares each data library it uses directly in its pom.xml
+      with compile scope (never provided or optional), so its consumers inherit
+      it transitively. spring-boot-starter-data-jpa is a compile dependency of
+      the data library, Lombok is provided, and the JDBC driver and DataSource
+      stay with the runnable application.
+  - id: SDL-007
+    requirement: >
+      Queries, projections, specifications, native SQL and any repository
+      extension are the consumer's responsibility: it declares its own interface
+      extending the library repository in its
+      infrastructure/persistence/repository package and injects only that
+      interface (injecting the base type next to an extension is ambiguous).
+      Ports, adapters and entity <-> domain mappers stay in the consumer; the
+      data library never changes for one consumer's query.
+  - id: SDL-008
+    requirement: >
+      A library consumer registers its repository extension package the same
+      way (auto-configuration with @AutoConfigureOrder(Ordered.HIGHEST_PRECEDENCE)
+      and @AutoConfigurationPackage); it never declares @EnableJpaRepositories or
+      @EntityScan, which would disable the application's own scanning. An
+      application declaring @EntityScan or @EnableJpaRepositories includes the
+      data library packages; for schemas in different databases it wires one
+      @EnableJpaRepositories(basePackages, entityManagerFactoryRef,
+      transactionManagerRef) per DataSource.
+  - id: SDL-009
+    requirement: >
+      Build order: the orchestrator installs pre-migration data libraries at
+      run start; `mvn -B install` in the generated data libraries aggregator
+      runs before any consumer build (stack validator `data-libraries-build`).
+
+scope_manifest_policy:
+  data_library_files: scope_manifest.new_files.backend or scope_manifest.modify_files.backend
+  consumer_pom_dependency: scope_manifest.modify_files.backend
+  forbidden_by_default:
+    - JPA entities or base repositories for a schema inside the consumer source tree
+    - copies of entities from a reused data library
+    - DataSource, EntityManagerFactory, services or custom queries inside a data library
+
+checklist:
+  when: "Any profile (application or library) whose migrated code reads or writes relational database objects, with schema evidence in input/db or derived from legacy embedded SQL/ORM mappings."
+  analyst:
+    - "Group every database object the scope uses by schema (DDL schema qualifier or owner, ORM schema attribute, owner prefix in embedded SQL; unqualified objects belong to the default schema), whether evidence comes from input/db or legacy code; this applies to every application and library profile."
+    - "For each schema with DDL in input/db: reuse its pre-migration data library `input/libs/<schema-key>-data` by the exact Maven coordinates in its `pom.xml`, taking entities, key generation and gaps from its `SCHEMA-INVENTORY.md`; if it is missing, write a BLOCKED task pack (the stack pre-migration task `schema-data-libraries` must run first); never plan regenerating, modifying, copying or extending it."
+    - "For each schema: if a dependency the artifact already uses (input/libs library or generated library) brings its data library transitively, plan access through it and never declare or regenerate it."
+    - "Else, if `input/libs/<lib_id>/` holds a data library for the schema: plan its exact Maven coordinates in the consumer `pom.xml`; never plan copies of its entities."
+    - "If a reused data library lacks objects the scope needs: record a NEEDS_REVIEW gap for its owner; never map them in the consumer."
+    - "Else (schema without DDL in input/db) plan one Maven/JAR data library per schema under `output/generated/data-libraries/<schema-key>` (artifactId `<schema-key>-data`), listed as a module of the aggregator `pom.xml` in that root, and its compile-scope dependency in the consumer `pom.xml`."
+    - "List data library files (entities, @Embeddable keys, base repositories, auto-configuration and its imports file, library pom.xml, aggregator pom.xml) and the consumer `pom.xml` change in the Scope Manifest backend lists."
+    - "For a data library generated by a submodule: plan only the objects legacy code evidences and record a DDL gap; if it exists, plan only newly evidenced objects, never duplicating a mapped entity; never plan objects absent from schema evidence."
+    - "Record tables or views without an evidenced primary, unique or approved natural key as NEEDS_REVIEW gaps; keep stored procedures, functions, packages and triggers out of the data library."
+    - "Plan queries, projections, native SQL and repository extensions in the consumer (`infrastructure/persistence/repository` interface extending the library repository), never in the data library."
+    - "Add a `Schema Data Libraries` section to the task pack: per schema the key, source (pre-migration `input/libs/<schema-key>-data`, other input/libs coordinates, transitive dependency or generated path), the objects the scope uses with their entity and key generation (from `SCHEMA-INVENTORY.md`, or `jpa-persistence-policy` sequence_rules for a library generated by the submodule), consumer pom change and gaps."
+  backend:
+    - "Access a schema whose data library arrives transitively through an existing dependency through that dependency; never declare or regenerate it."
+    - "Reuse an input/libs data library through its exact Maven coordinates; never use systemPath or `input/libs` paths and never copy its entities."
+    - "Treat a pre-migration data library (`input/libs/<schema-key>-data`) as provided input: never regenerate, modify, extend or install it, nor edit its published sources in `output/generated/schema-data-libraries/<schema-key>-data`; objects it lacks are NEEDS_REVIEW gaps."
+    - "Generate each missing data library as an independent Maven/JAR project under `output/generated/data-libraries/<schema-key>` (artifactId `<schema-key>-data`, groupId the project backend group, packages `<group>.data.<schema-key>.entity` and `.repository`) and list it as a module of the aggregator `pom.xml` (packaging pom) in that root."
+    - "Put in the data library only schema-faithful JPA entities and @Embeddable keys with exact `@Table(schema = ...)` and one repository interface per entity extending `JpaRepository<Entity, Id>` without custom queries."
+    - "When a submodule generates a data library (schema without DDL): map only the objects legacy code evidences, views as read-only entities with Hibernate `@Immutable` and an evidenced unique key; never put unkeyed tables or views, stored procedures, functions, packages or triggers in the library."
+    - "Register the data library packages with one `@AutoConfiguration` + `@AutoConfigureOrder(Ordered.HIGHEST_PRECEDENCE)` + `@AutoConfigurationPackage(basePackageClasses = ...)` class listed in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`."
+    - "Never put DataSource, EntityManagerFactory or transaction manager beans, application properties, services, ports, adapters, controllers, domain logic, Flyway/DDL, `@EnableJpaRepositories`, `@EntityScan` or `@SpringBootApplication` in a data library."
+    - "Make `spring-boot-starter-data-jpa` a compile dependency of the data library and Lombok provided; leave the JDBC driver and DataSource to the runnable application."
+    - "Declare each directly used data library in the consumer `pom.xml` with compile scope (never provided or optional) so the consumer's own consumers inherit it transitively."
+    - "Implement queries, projections, specifications and native SQL in the consumer: its own interface in `infrastructure/persistence/repository` extending the library repository, injected instead of the base type."
+    - "Keep ports, persistence adapters and entity <-> domain mappers in the consumer; never change the data library for one consumer's query."
+    - "In a library consumer, register the repository extension package with `@AutoConfigureOrder(Ordered.HIGHEST_PRECEDENCE)` + `@AutoConfigurationPackage` in its auto-configuration; never `@EnableJpaRepositories` or `@EntityScan` in a library."
+    - "If an application declares `@EntityScan` or `@EnableJpaRepositories`: include the data library packages; for schemas in different databases wire one `@EnableJpaRepositories(basePackages, entityManagerFactoryRef, transactionManagerRef)` per DataSource."
+    - "Run `mvn -B install` in the data libraries aggregator before building the consumer."
+  validator:
+    - "Run `data-libraries-build` (`mvn -B install` in the data libraries aggregator) before consumer builds when the aggregator `pom.xml` exists."
+    - "FAIL JPA entities or base repositories for a schema inside the consumer source tree instead of its data library."
+    - "FAIL a data library regenerated or redeclared when it already arrives transitively, entities copied from a reused data library, or an input/libs data library referenced by path or systemPath."
+    - "FAIL a data library containing DataSource/EntityManagerFactory/transaction beans, services, adapters, controllers, custom queries, Flyway/DDL, `@EnableJpaRepositories`, `@EntityScan` or `@SpringBootApplication`."
+    - "FAIL `@EnableJpaRepositories` or `@EntityScan` declared in a library consumer."
+    - "FAIL a data library dependency declared with provided or optional scope."
+    - "FAIL a data library module missing from the aggregator `pom.xml` or without its auto-configuration registration."
+    - "FAIL a schema with DDL in input/db accessed without its pre-migration data library `input/libs/<schema-key>-data`, or that library regenerated, modified, copied or extended under the generated output; its orchestrator-published sources in `output/generated/schema-data-libraries/<schema-key>-data` are expected and are not a copy."
+    - "FAIL a data library generated by a submodule with a view entity without `@Immutable` or an entity for an object absent from schema evidence."
+  fix:
+    - "Move consumer-side entities and base repositories for a schema into its data library and depend on it with compile scope."
+    - "Move custom queries out of the data library into a consumer repository interface extending the library repository."
+    - "Replace `@EnableJpaRepositories`/`@EntityScan` in libraries with `@AutoConfigureOrder(Ordered.HIGHEST_PRECEDENCE)` + `@AutoConfigurationPackage` auto-configuration."
+    - "Register missing data library modules in the aggregator `pom.xml` and the auto-configuration in `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`."
+    - "Replace a regenerated or copied pre-migration data library with a compile-scope dependency on `input/libs/<schema-key>-data` by its exact Maven coordinates; record objects it lacks as NEEDS_REVIEW gaps."
+    - "Never copy reused data library entities; depend on its exact Maven coordinates or on the dependency that brings it transitively."

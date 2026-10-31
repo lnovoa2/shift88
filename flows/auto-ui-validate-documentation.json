@@ -1,0 +1,23 @@
+{
+  "name": "auto:validate-documentation",
+  "kind": "ui",
+  "description": "Setup -> Validate documentation: run the intake/ordering pipeline over input/documentation to unlock Start.",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "#/setup/validate"
+    },
+    {
+      "action": "wait",
+      "ms": 1200
+    },
+    {
+      "action": "click",
+      "selector": "#wizValidateBtn"
+    },
+    {
+      "action": "wait",
+      "ms": 2000
+    }
+  ]
+}

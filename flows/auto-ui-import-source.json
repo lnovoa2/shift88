@@ -1,0 +1,37 @@
+{
+  "name": "auto:import-source",
+  "kind": "ui",
+  "description": "Setup -> Source: import the legacy code and db from a Git SSH URL (list branches, pick one, clone & import into input/).",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "#/setup/source"
+    },
+    {
+      "action": "wait",
+      "ms": 800
+    },
+    {
+      "action": "fill",
+      "selector": "#pfGitUrl",
+      "value": "git@git.example.com:acme/migrated-app.git"
+    },
+    {
+      "action": "click",
+      "selector": "#pfListBranchesBtn"
+    },
+    {
+      "action": "wait",
+      "ms": 2500
+    },
+    {
+      "action": "select",
+      "selector": "#pfGitBranchSelect",
+      "value": "develop"
+    },
+    {
+      "action": "click",
+      "selector": "#pfCloneBtn"
+    }
+  ]
+}

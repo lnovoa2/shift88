@@ -1,0 +1,395 @@
+version: 1.0
+id: frontend-api-client-policy
+title: Frontend API Client And DTO Alignment Policy
+status: ACTIVE
+
+purpose: >
+  Prevent the three categories of runtime failure observed during migration POCs:
+  1. API calls that silently drop the JWT token (raw fetch without auth header).
+  2. TypeScript interfaces that diverge from the Java DTOs actually serialized by
+     the backend (field name or type mismatch).
+  3. Stub/mock service calls that are invisible to developers because no
+     feedback mechanism indicates that a real service is not being reached.
+
+applies_to:
+  - frontend (generation and fix)
+  - validator (review and contract checks)
+
+# ──────────────────────────────────────────────
+# Rule 1 — Centralized HTTP client (no raw fetch)
+# ──────────────────────────────────────────────
+http_client_policy:
+  canonical_client: src/shared/api/httpClient.ts
+  exported_methods:
+    - http.get<T>(path, signal?)
+    - http.post<T>(path, body, headers?)
+    - http.put<T>(path, body, headers?)
+    - http.delete<T>(path, signal?)
+    - http.getBlob(path)
+  mandate: >
+    Every API module under src/features/**/api/*.ts and src/api/*.ts MUST import
+    http from '@/shared/api/httpClient' and use http.* methods exclusively.
+    Direct use of the global fetch() function is FORBIDDEN in API modules.
+  exceptions_allowed:
+    - src/shared/api/httpClient.ts itself (defines fetch usage)
+    - src/pages/auth/DevAutoLoginPage.tsx (pre-auth, token not yet available)
+    - test helpers and MSW setup files (src/test/*)
+  violation_consequence: >
+    Any API function using raw fetch() without the Authorization header will
+    return 401 silently at runtime. The token stored in localStorage is only
+    injected by httpClient's withAuthHeaders(); raw fetch() bypasses it.
+  validator_check:
+    command: grep -rn "await fetch\|= fetch(" src/features src/api --include="*.ts" --include="*.tsx"
+    expected: zero matches outside the declared exceptions
+    fail_if: any match outside exceptions
+
+# ──────────────────────────────────────────────────────────────────
+# Rule 2 — TypeScript interfaces must mirror backend DTO field names
+# ──────────────────────────────────────────────────────────────────
+dto_alignment_policy:
+  mandate: >
+    Before writing a TypeScript interface that represents a backend response,
+    the frontend agent MUST locate the corresponding Java DTO class via
+    CodeGraph (symbol query on the DTO class name) and copy field names
+    exactly as Jackson would serialize them.
+  jackson_serialization_rules:
+    - Java field `String flagField` → JSON key `"flagField"` (string, not boolean — verify actual Java type before assuming)
+    - Java field `boolean esXxx` → JSON key `"esXxx"` (no prefix change for `es`-prefixed boolean names)
+    - Java field `boolean isXxx` with Lombok @Value/@Data → JSON key `"xxx"` (Lombok generates isXxx() getter; Jackson strips the "is" prefix)
+    - Java field `LocalDateTime dateField` → JSON key `"dateField"` (string ISO-8601 in JSON)
+    - Descriptive String fields (e.g. `descEs`, `descEn`) → JSON key is the exact Java field name, not an assumed alias like `label`
+    - ID or code String fields (e.g. `internalCode`, `externalCode`) → JSON key is the exact Java field name, not an assumed alias like `code`
+  lombok_getter_warning: >
+    Lombok @Data/@Value generates `isXxx()` for boolean fields named `isXxx`.
+    Jackson's default PropertyNamingStrategy serializes these as `xxx` (drops the `is` prefix).
+    Example: `private boolean isHub` → JSON `"hub": false`.
+    Always verify with a CodeGraph symbol query on the DTO plus a check for @JsonProperty overrides.
+  codegraph_procedure:
+    - step: "Query CodeGraph: symbol:<BackendDtoClassName>"
+    - step: "For each field, note exact Java type and field name"
+    - step: "Apply Jackson naming rules above to derive JSON key"
+    - step: "Write TypeScript interface using the derived JSON keys"
+    - step: "If any field is a nested DTO, recurse the procedure for that DTO"
+  string_vs_boolean_pattern: >
+    Oracle legacy schemas often use VARCHAR2(1) with 'S'/'N' ('Yes'/'No' in Spanish)
+    to represent booleans. Java service layers may surface these as String fields
+    in DTOs rather than mapping them to boolean. Always check the Java DTO type —
+    never assume a semantically boolean field is declared as Java boolean.
+    In the TypeScript interface, match the Java type: `string` for String DTO fields,
+    `boolean` for boolean DTO fields. In component logic, compare string fields
+    explicitly: `field === 'S'`, never `Boolean(field)` or `!!field`.
+  msw_handler_consistency: >
+    Whenever a TypeScript interface is updated to match the backend, the
+    corresponding MSW handler fixture (*.msw.ts) and test fixtures must also
+    be updated to use the corrected field names and types.
+  validator_check:
+    procedure:
+      - For each frontend hook/API client that consumes a backend endpoint, identify the Java DTO class.
+      - Query CodeGraph for each DTO field list.
+      - Diff against the TypeScript interface field names.
+      - Report any mismatch as defect severity HIGH.
+
+# ─────────────────────────────────────────────────────────────────────
+# Rule 3 — Dev-toast instrumentation for stub/mock external services
+# ─────────────────────────────────────────────────────────────────────
+dev_mock_visibility_policy:
+  rationale: >
+    When a backend adapter is a stub (external JAR/service unavailable), the
+    frontend developer has no visible signal that data is coming from a mock.
+    This leads to false confidence in integration. DevToast provides an
+    in-browser orange toast notification during development only.
+  implementation:
+    toast_emitter: src/shared/dev/devToast.ts
+    toast_container: src/shared/dev/DevToastContainer.tsx
+    container_mount: authenticated shell component (after login, before main content)
+    emitter_signature: "emitDevToast(adapterName: string, message: string): void"
+    noop_in_prod: "emitDevToast is a no-op when !import.meta.env.DEV"
+  instrumentation_rule: >
+    For every API module function that calls a backend endpoint whose
+    implementation delegates to a known stub adapter (as listed in
+    orchestration/config/libs/external-libraries.yaml or PENDENCIES.md),
+    call emitDevToast() in the .then() callback after a successful response.
+    Do NOT instrument the backend adapter itself.
+  known_stub_adapters: >
+    List stub adapters for the active migration project in
+    orchestration/config/libs/external-libraries.yaml under the `stub_adapters` key.
+    Each entry must include: adapter_class, api_module (the frontend API file to
+    instrument), and api_functions (the specific exported functions to instrument).
+    The frontend agent reads external-libraries.yaml to determine which API modules
+    require emitDevToast instrumentation — do not hardcode adapter names here.
+  pattern: |
+    // In the API module, after receiving the response:
+    import { emitDevToast } from '@/shared/dev/devToast'
+    ...
+    return http.get<MyResponse>(url).then((data) => {
+      emitDevToast('AdapterName', 'Short description of what the stub returns')
+      return data
+    })
+  forbidden:
+    - Adding emitDevToast to backend Java adapters
+    - Polling a backend endpoint to discover stub calls
+    - Hiding stub indicators behind a feature flag or env variable other than import.meta.env.DEV
+
+# ──────────────────────────────────────────────────────────────────────
+# Rule 4 — Spring Security: hasAuthority vs hasRole in @PreAuthorize
+# (backend rule included here for cross-cutting visibility)
+# ──────────────────────────────────────────────────────────────────────
+# ──────────────────────────────────────────────────────────────────────
+# Rule 5 — Navigation menu: label↔route binding must be explicit, not inferred
+# ──────────────────────────────────────────────────────────────────────
+menu_route_binding_policy:
+  rationale: >
+    The application navigation menu is typically generated in a separate submodule
+    from the page components it links to. When labels and routes are assigned by
+    inference or similarity, the agent may silently swap bindings — a menu entry
+    renders the wrong page with no console error and no TypeScript warning.
+    The menu submodule must be scheduled after all page submodules that register
+    routes in the router have completed.
+
+  analyst_requirement: >
+    The task pack for any submodule that generates or modifies the navigation menu
+    MUST include a menu_entries table derived by reading the router file at spec time:
+
+      menu_entries:
+        - label: <exact visible label text>
+          route: <exact path registered in the router>
+          component: <component name registered for that route>
+          permission_flag: <permission flag or condition that gates this entry, if any>
+
+    The analyst reads the router file to produce this table. The frontend agent
+    writes each menu entry directly from the table — no inference allowed.
+    If the table is absent from the task pack, the frontend agent must stop
+    and request it before writing any menu entries.
+
+  scheduling_constraint: >
+    The menu submodule must declare blocked_by in its task pack, listing every
+    submodule that registers routes in the router. The workflow scheduler must not
+    execute the menu submodule until all blockers have a validation report with
+    status PASSED or PASSED_WITH_WARNINGS.
+
+  frontend_agent_rule: >
+    When a submodule includes the navigation menu component in its scope manifest,
+    read the router registration file first and build a local route→component map.
+    Write each menu link using the route and label from the task pack menu_entries
+    table. Verify that the route exists in the router and that the registered
+    component name shares a keyword with the link label. If no match is found,
+    record a gap — do not invent a route.
+
+  validator_check:
+    description: >
+      For each navigation link in the menu component, verify the route exists in
+      the router and that the registered component is semantically consistent with
+      the link label (no swapped bindings).
+    commands: |
+      # Extract all NavLink to= values from the navigation menu component
+      grep -rn 'NavLink to=' output/generated/frontend/src --include="*.tsx"
+
+      # Extract all registered routes from the router registration file
+      # (read project.config.json → frontend.router_file for the exact path)
+      grep -oP 'path="\K[^"]+' <router_registration_file> | sort -u
+    fail_if: >
+      Any route used in a menu link is absent from the router (unregistered route), OR
+      the component registered for that route shares no keyword with the link label text
+      (swapped binding — a menu label navigates to a route whose registered component
+      has a name semantically inconsistent with that label).
+
+# ──────────────────────────────────────────────────────────────────────
+# Rule 6 — navigate() calls must target registered routes
+# ──────────────────────────────────────────────────────────────────────
+navigate_route_registration_policy:
+  rationale: >
+    When navigate('/some/path') targets a route not registered in the router,
+    React Router falls through to the wildcard catch-all which renders a generic
+    error page. This is a silent runtime failure: TypeScript compiles clean, unit
+    tests pass (MSW intercepts by URL pattern, not route registration), and no
+    console error appears until the user clicks the link.
+  mandate: >
+    Every literal string passed to navigate() or used as a NavLink to= prop must
+    correspond to a registered route in the router configuration file. Routes may
+    only be created in the router at the same time as the page component — never
+    invented in isolation inside a navigation call.
+  legacy_navigation_classification: >
+    When porting a legacy UI that mixes different navigation patterns in the same
+    tab bar or menu (page redirect, inline POST action, same-page anchor), the
+    analyst MUST classify each action before the frontend agent implements it:
+      PAGE_REDIRECT  → navigates to a distinct page → registered route + navigate() or NavLink
+      INLINE_ACTION  → submits data and returns to the same page → button in actions panel, no route
+      EXTERNAL_LINK  → opens an external URL → <a href> or window.open, never navigate()
+    Assigning a route to an INLINE_ACTION is a specification defect that must be
+    caught at analyst review. It produces an unregistered navigate() call that
+    renders the catch-all error page at runtime.
+  validator_check:
+    description: Cross-check all navigate() literal targets against router-registered paths.
+    command: |
+      # Extract all literal navigate() targets and NavLink to= values
+      grep -rhoP "navigate\(['\"])\K[^'\"?#]+" \
+        output/generated/frontend/src --include="*.tsx" --include="*.ts" \
+        | grep -v "^-[0-9]" | sort -u > /tmp/nav_targets.txt
+
+      # Extract registered routes from the router registration file
+      # (read project.config.json → frontend.router_file for the exact path)
+      grep -oP 'path="\K[^"]+' \
+        <router_registration_file> | sort -u > /tmp/registered_routes.txt
+
+      # Any target not in registered routes is a defect
+      comm -23 /tmp/nav_targets.txt /tmp/registered_routes.txt
+    fail_if: comm output is non-empty (unregistered navigate targets exist)
+    exceptions:
+      - Dynamic segments (contain a colon parameter placeholder)
+      - History traversal calls — navigate(-1), navigate(1)
+      - External URLs (start with http:// or https://)
+
+spring_security_authority_policy:
+  note: >
+    This rule is cross-cutting. The canonical reference is
+    orchestration/target-stacks/java-spring/skills/api-first-security-policy.yaml.
+    It is repeated here because frontend DTO mismatches and missing auth headers
+    often mask the underlying 403 that this backend misconfiguration produces.
+  mandate: >
+    All @PreAuthorize expressions on controllers, services and method-level
+    security must use hasAuthority() or hasAnyAuthority(), never hasRole() or
+    hasAnyRole(), unless the role names in the JWT/Authentication are explicitly
+    prefixed with ROLE_.
+  reason: >
+    Spring Security hasRole('X') internally searches for the granted authority
+    'ROLE_X'. Legacy authorization role strings may not carry that prefix.
+    Using hasRole() without confirmed ROLE_ authorities can cause 403 Forbidden
+    for authenticated requests even with a valid JWT.
+  affected_locations:
+    - All @PreAuthorize on @RestController methods
+    - All @PreAuthorize on @Service methods
+    - FileSecurityService or equivalent upload permission checks
+    - Any String[] ALLOWED_ROLES constants used for manual permission checks
+  validator_check:
+    command: "grep -rn \"hasRole\\|hasAnyRole\" output/generated/backend/src/main/java --include=\"*.java\""
+    expected: zero matches
+    fail_if: any match (unless ROLE_-prefixed roles are confirmed in the JWT)
+
+
+
+# ──────────────────────────────────────────────────────────────────────
+# Rule 7 — Frontend-owned runtime API base, proxy, CORS and prefix coherence
+# ──────────────────────────────────────────────────────────────────────
+api_runtime_coherence_policy:
+  mandate: >
+    The generated frontend must own runtime API resolution as part of its source
+    code and startup/smoke validation. Do not depend on a SEM-side external
+    script as the source of truth for executable status.
+  generated_frontend_contract: >
+    The frontend implementation must include one canonical API base resolver in
+    the generated source tree, for example under src/shared/api or the project's
+    existing equivalent. All API modules and tests must consume that resolver.
+    The resolver must support deployment-time injection and must work when the
+    app is dockerized behind an unknown public host.
+  docker_and_unknown_host_policy: >
+    The final default must not hardcode localhost, 127.0.0.1, 8081 or any local
+    host/port. Prefer a same-origin relative API base such as /api when frontend
+    and backend are served through the same public origin, or a runtime-injected
+    public backend URL when they are served separately. Build-time Vite variables
+    are allowed, but the generated app must still be configurable at container
+    runtime without rebuilding.
+  local_origin_policy: >
+    Localhost and 127.0.0.1 are useful local development origins, but they are
+    not portable deployment assumptions. Treat scheme, host and port as an exact
+    exact public browser origin. If local validation opens 127.0.0.1, backend CORS must
+    allow 127.0.0.1; if backend only allows localhost, validation must open
+    localhost. In Docker/server deployments, use the externally visible origin,
+    not the container-internal hostname.
+  prefix_normalization: >
+    Avoid accidental double prefixes such as /api/api/dashboard. Prefer one
+    convention: either server.servlet.context-path=/api and controllers map
+    /dashboard, or no context path and controllers map /api/dashboard. A double
+    prefix is acceptable only when explicitly documented and validated by a real
+    frontend API call using the generated runtime resolver.
+  generated_frontend_smoke: >
+    Frontend scope must provide an executable smoke check inside the generated
+    frontend project, using the project's test runner or a browser smoke command.
+    The smoke must verify the main layout/menu, initial route health and real API
+    calls through the canonical runtime API resolver. Validator executes that
+    generated frontend smoke command; it does not substitute a SEM-only script
+    as the implementation contract.
+  fail_if: >
+    API modules bypass the canonical resolver, the resolver hardcodes local-only
+    hosts/ports as final defaults, runtime configuration cannot be changed after
+    Docker image build, Vite proxy/API base/backend routes disagree, exact public
+    exact public browser origin is not allowed by CORS for split-origin deployment, or backend
+    context path and controller mappings accidentally compose /api/api.
+checklist:
+  when: "Frontend generation, fix or validation touching API clients, DTO interfaces, MSW handlers, stub-backed services, routes, navigate()/NavLink, navigation menus or runtime API base/proxy/CORS; backend @PreAuthorize and API prefix/CORS configuration."
+  analyst:
+    - "If a submodule generates or modifies the navigation menu: include a `menu_entries` table derived by reading the router file at spec time, with rows `label` (exact visible text), `route` (exact registered path), `component` (registered component name), `permission_flag` (flag or condition gating the entry, if any)."
+    - "If a submodule generates or modifies the navigation menu: declare `blocked_by` listing every submodule that registers routes in the router; the menu submodule runs only after all blockers have a validation report PASSED or PASSED_WITH_WARNINGS."
+    - "When porting legacy UI that mixes navigation patterns in the same tab bar or menu: classify each action as PAGE_REDIRECT (distinct page -> registered route + navigate() or NavLink), INLINE_ACTION (submits and returns to the same page -> actions-panel button, no route) or EXTERNAL_LINK (<a href> or window.open, never navigate())."
+    - "Never assign a route to an INLINE_ACTION; it is a specification defect."
+    - "If stub adapters back consumed endpoints: list them under `stub_adapters` in orchestration/config/libs/external-libraries.yaml with adapter_class, api_module and api_functions."
+  frontend:
+    - "Use the canonical client src/shared/api/httpClient.ts (methods http.get<T>(path, signal?), http.post<T>(path, body, headers?), http.put<T>(path, body, headers?), http.delete<T>(path, signal?), http.getBlob(path))."
+    - "Every API module under src/features/**/api/*.ts and src/api/*.ts MUST import http from '@/shared/api/httpClient' and use http.* methods exclusively."
+    - "Never call the global fetch() in API modules; allowed exceptions only: src/shared/api/httpClient.ts itself, src/pages/auth/DevAutoLoginPage.tsx (pre-auth) and test helpers/MSW setup files (src/test/*). Raw fetch() bypasses withAuthHeaders() and returns 401 silently."
+    - "Before writing a TypeScript interface for a backend response, locate the Java DTO class via CodeGraph (symbol query `symbol:<BackendDtoClassName>`), note each field's exact Java type and name, derive the JSON key with the Jackson rules, write the interface with those keys, and recurse for nested DTOs."
+    - "Jackson rules: `String flagField` -> \"flagField\" (string, not boolean; verify the Java type); `boolean esXxx` -> \"esXxx\"; `boolean isXxx` with Lombok @Value/@Data -> \"xxx\" (e.g. `private boolean isHub` -> \"hub\"); `LocalDateTime dateField` -> \"dateField\" (ISO-8601 string)."
+    - "Use the exact Java field name for descriptive String fields (e.g. `descEs`, `descEn`, never an alias like `label`) and for ID/code String fields (e.g. `internalCode`, `externalCode`, never an alias like `code`)."
+    - "Always verify Lombok boolean getters and check for @JsonProperty overrides with a CodeGraph symbol query on the DTO."
+    - "Match the Java type in TypeScript: `string` for String DTO fields (legacy Oracle VARCHAR2(1) 'S'/'N' flags), `boolean` for boolean fields; never assume a semantically boolean field is Java boolean."
+    - "Compare string flags explicitly (`field === 'S'`); never `Boolean(field)` or `!!field`."
+    - "Whenever a TypeScript interface is updated to match the backend, update the corresponding MSW handler fixture (*.msw.ts) and test fixtures with the corrected field names and types."
+    - "For every API module function calling a backend endpoint that delegates to a known stub adapter (listed under `stub_adapters` in orchestration/config/libs/external-libraries.yaml with adapter_class, api_module, api_functions, or in PENDENCIES.md): call emitDevToast() in the .then() callback after a successful response."
+    - "Read external-libraries.yaml to decide which API modules need instrumentation; never hardcode adapter names."
+    - "Implement the emitter at src/shared/dev/devToast.ts with signature `emitDevToast(adapterName: string, message: string): void`, a no-op when `!import.meta.env.DEV`; mount src/shared/dev/DevToastContainer.tsx in the authenticated shell component (after login, before main content)."
+    - "Use the pattern: `import { emitDevToast } from '@/shared/dev/devToast'` ... `return http.get<MyResponse>(url).then((data) => { emitDevToast('AdapterName', 'Short description of what the stub returns'); return data })`."
+    - "Never add emitDevToast to backend Java adapters, never poll a backend endpoint to discover stub calls, and never hide stub indicators behind a feature flag or env variable other than import.meta.env.DEV."
+    - "If the navigation menu component is in the scope manifest: read the router registration file first and build a local route->component map."
+    - "If the task pack lacks the `menu_entries` table: stop and request it before writing any menu entries."
+    - "Write each menu link with the route and label from the task pack `menu_entries` table; never infer bindings."
+    - "Verify each menu route exists in the router and its registered component name shares a keyword with the link label; if no match: record a gap, never invent a route."
+    - "Every literal string passed to navigate() or used as a NavLink to= prop must be a route registered in the router configuration file."
+    - "Create a route in the router only together with its page component; never invent a route inside a navigation call."
+    - "Implement legacy actions per the analyst classification: PAGE_REDIRECT -> registered route + navigate() or NavLink; INLINE_ACTION -> button in the actions panel, no route; EXTERNAL_LINK -> <a href> or window.open, never navigate()."
+    - "Own runtime API resolution in the generated frontend source and its startup/smoke validation; never depend on a SEM-side external script as the source of truth for executable status."
+    - "Provide one canonical API base resolver in the generated source tree (e.g. under src/shared/api or the project's equivalent); all API modules and tests consume it."
+    - "Support deployment-time injection so the app works dockerized behind an unknown public host and is configurable at container runtime without rebuilding; build-time Vite variables are allowed in addition."
+    - "Never hardcode localhost, 127.0.0.1, 8081 or any local host/port as the final default; prefer a same-origin relative base such as /api when served from the same public origin, or a runtime-injected public backend URL when served separately."
+    - "Treat scheme, host and port as the exact public browser origin: if local validation opens 127.0.0.1, backend CORS must allow 127.0.0.1; if the backend only allows localhost, validate on localhost; in Docker/server deployments use the externally visible origin, never the container-internal hostname."
+    - "Avoid double prefixes such as /api/api/dashboard: use either server.servlet.context-path=/api with controllers mapping /dashboard, or no context path with controllers mapping /api/dashboard; allow a double prefix only when explicitly documented and validated by a real frontend API call through the runtime resolver."
+    - "Provide an executable smoke check inside the generated frontend project (its test runner or a browser smoke command) that verifies the main layout/menu, initial route health and real API calls through the canonical runtime API resolver."
+  backend:
+    - "Use hasAuthority()/hasAnyAuthority() in every @PreAuthorize (on @RestController methods, @Service methods, FileSecurityService or equivalent upload permission checks) and in String[] ALLOWED_ROLES manual checks; never hasRole()/hasAnyRole() unless JWT/Authentication roles are explicitly ROLE_-prefixed (hasRole('X') looks for 'ROLE_X' and yields 403)."
+    - "Allow the exact public browser origin (scheme, host, port) in CORS for split-origin deployments; never a container-internal hostname."
+    - "Use exactly one API prefix convention: either server.servlet.context-path=/api with controllers mapping /dashboard, or no context path with controllers mapping /api/dashboard; never compose /api/api accidentally."
+  validator:
+    - "Run `grep -rn \\\"await fetch\\|= fetch(\\\" src/features src/api --include=\\\"*.ts\\\" --include=\\\"*.tsx\\\"`; fail on any match outside the declared exceptions (httpClient.ts, DevAutoLoginPage.tsx, src/test/*)."
+    - "For each frontend hook/API client consuming a backend endpoint: identify the Java DTO class, query CodeGraph for its field list, diff against the TypeScript interface field names, and report any mismatch as a HIGH defect."
+    - "Menu check: run `grep -rn 'NavLink to=' output/generated/frontend/src --include=\\\"*.tsx\\\"` and `grep -oP 'path=\\\"\\K[^\\\"]+' <router_registration_file> | sort -u` (router path from project.config.json frontend.router_file)."
+    - "Fail if any menu link route is absent from the router, or the component registered for that route shares no keyword with the link label (swapped binding)."
+    - "Navigate check: run `grep -rhoP \\\"navigate\\(['\\\\\\\"])\\K[^'\\\\\\\"?#]+\\\" output/generated/frontend/src --include=\\\"*.tsx\\\" --include=\\\"*.ts\\\" | grep -v \\\"^-[0-9]\\\" | sort -u > /tmp/nav_targets.txt`, `grep -oP 'path=\\\"\\K[^\\\"]+' <router_registration_file> | sort -u > /tmp/registered_routes.txt`, then `comm -23 /tmp/nav_targets.txt /tmp/registered_routes.txt`."
+    - "Fail if the comm output is non-empty; exceptions: dynamic segments (colon parameter placeholder), navigate(-1)/navigate(1) history traversal, and external URLs starting with http:// or https://."
+    - "Run `grep -rn \\\"hasRole\\|hasAnyRole\\\" output/generated/backend/src/main/java --include=\\\"*.java\\\"`; expect zero matches; fail on any match unless ROLE_-prefixed roles are confirmed in the JWT."
+    - "Execute the generated frontend smoke command; never substitute a SEM-only script as the implementation contract."
+    - "Fail if API modules bypass the canonical resolver, the resolver hardcodes local-only hosts/ports as final defaults, runtime configuration cannot change after Docker image build, Vite proxy/API base/backend routes disagree, the exact public browser origin is not allowed by CORS for split-origin deployment, or backend context path and controller mappings accidentally compose /api/api."
+  fix:
+    - "Use the canonical client src/shared/api/httpClient.ts (methods http.get<T>(path, signal?), http.post<T>(path, body, headers?), http.put<T>(path, body, headers?), http.delete<T>(path, signal?), http.getBlob(path))."
+    - "Every API module under src/features/**/api/*.ts and src/api/*.ts MUST import http from '@/shared/api/httpClient' and use http.* methods exclusively."
+    - "Never call the global fetch() in API modules; allowed exceptions only: src/shared/api/httpClient.ts itself, src/pages/auth/DevAutoLoginPage.tsx (pre-auth) and test helpers/MSW setup files (src/test/*). Raw fetch() bypasses withAuthHeaders() and returns 401 silently."
+    - "Before writing a TypeScript interface for a backend response, locate the Java DTO class via CodeGraph (symbol query `symbol:<BackendDtoClassName>`), note each field's exact Java type and name, derive the JSON key with the Jackson rules, write the interface with those keys, and recurse for nested DTOs."
+    - "Jackson rules: `String flagField` -> \"flagField\" (string, not boolean; verify the Java type); `boolean esXxx` -> \"esXxx\"; `boolean isXxx` with Lombok @Value/@Data -> \"xxx\" (e.g. `private boolean isHub` -> \"hub\"); `LocalDateTime dateField` -> \"dateField\" (ISO-8601 string)."
+    - "Use the exact Java field name for descriptive String fields (e.g. `descEs`, `descEn`, never an alias like `label`) and for ID/code String fields (e.g. `internalCode`, `externalCode`, never an alias like `code`)."
+    - "Always verify Lombok boolean getters and check for @JsonProperty overrides with a CodeGraph symbol query on the DTO."
+    - "Match the Java type in TypeScript: `string` for String DTO fields (legacy Oracle VARCHAR2(1) 'S'/'N' flags), `boolean` for boolean fields; never assume a semantically boolean field is Java boolean."
+    - "Compare string flags explicitly (`field === 'S'`); never `Boolean(field)` or `!!field`."
+    - "Whenever a TypeScript interface is updated to match the backend, update the corresponding MSW handler fixture (*.msw.ts) and test fixtures with the corrected field names and types."
+    - "Never add emitDevToast to backend Java adapters, never poll a backend endpoint to discover stub calls, and never hide stub indicators behind a feature flag or env variable other than import.meta.env.DEV."
+    - "If the navigation menu component is in the scope manifest: read the router registration file first and build a local route->component map."
+    - "If the task pack lacks the `menu_entries` table: stop and request it before writing any menu entries."
+    - "Write each menu link with the route and label from the task pack `menu_entries` table; never infer bindings."
+    - "Verify each menu route exists in the router and its registered component name shares a keyword with the link label; if no match: record a gap, never invent a route."
+    - "Every literal string passed to navigate() or used as a NavLink to= prop must be a route registered in the router configuration file."
+    - "Create a route in the router only together with its page component; never invent a route inside a navigation call."
+    - "Implement legacy actions per the analyst classification: PAGE_REDIRECT -> registered route + navigate() or NavLink; INLINE_ACTION -> button in the actions panel, no route; EXTERNAL_LINK -> <a href> or window.open, never navigate()."
+    - "Own runtime API resolution in the generated frontend source and its startup/smoke validation; never depend on a SEM-side external script as the source of truth for executable status."
+    - "Provide one canonical API base resolver in the generated source tree (e.g. under src/shared/api or the project's equivalent); all API modules and tests consume it."
+    - "Support deployment-time injection so the app works dockerized behind an unknown public host and is configurable at container runtime without rebuilding; build-time Vite variables are allowed in addition."
+    - "Never hardcode localhost, 127.0.0.1, 8081 or any local host/port as the final default; prefer a same-origin relative base such as /api when served from the same public origin, or a runtime-injected public backend URL when served separately."
+    - "Treat scheme, host and port as the exact public browser origin: if local validation opens 127.0.0.1, backend CORS must allow 127.0.0.1; if the backend only allows localhost, validate on localhost; in Docker/server deployments use the externally visible origin, never the container-internal hostname."
+    - "Avoid double prefixes such as /api/api/dashboard: use either server.servlet.context-path=/api with controllers mapping /dashboard, or no context path with controllers mapping /api/dashboard; allow a double prefix only when explicitly documented and validated by a real frontend API call through the runtime resolver."
+    - "Provide an executable smoke check inside the generated frontend project (its test runner or a browser smoke command) that verifies the main layout/menu, initial route health and real API calls through the canonical runtime API resolver."
+    - "Use hasAuthority()/hasAnyAuthority() in every @PreAuthorize (on @RestController methods, @Service methods, FileSecurityService or equivalent upload permission checks) and in String[] ALLOWED_ROLES manual checks; never hasRole()/hasAnyRole() unless JWT/Authentication roles are explicitly ROLE_-prefixed (hasRole('X') looks for 'ROLE_X' and yields 403)."

@@ -1,0 +1,19 @@
+{
+  "name": "cli:doctor",
+  "kind": "cli",
+  "description": "Read-only host diagnostic: Docker daemon/image, workspace, runtime config, GitHub Copilot token, agent runner config and logrotate.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg doctor",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Modifies nothing. The dashboard surfaces the equivalent readiness via GET /api/doctor and the Overview 'Workspace problem' banner.",
+      "realCommand": "./mg doctor"
+    },
+    {
+      "action": "goto",
+      "url": "#/overview"
+    }
+  ]
+}

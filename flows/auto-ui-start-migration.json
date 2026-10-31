@@ -1,0 +1,23 @@
+{
+  "name": "auto:start-migration",
+  "kind": "ui",
+  "description": "Setup -> Start: begin the migration once documentation is valid (the button is disabled otherwise). Starting locks the configuration.",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "#/setup/start"
+    },
+    {
+      "action": "wait",
+      "ms": 1200
+    },
+    {
+      "action": "click",
+      "selector": "#wizStartBtn"
+    },
+    {
+      "action": "wait",
+      "ms": 2000
+    }
+  ]
+}

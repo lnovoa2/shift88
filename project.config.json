@@ -1,0 +1,122 @@
+{
+  "project": {
+    "package_base": "com.example",
+    "package_suffix": "migration"
+  },
+  "application": {
+    "main_class": "com.example.migration.MigratedApplication",
+    "display_name": "Migrated Application"
+  },
+  "backend": {
+    "role": "target_stack_backend"
+  },
+  "frontend": {
+    "app_name": "migrated-frontend",
+    "background_process_ui": {
+      "enabled": true,
+      "scope": "all_background_processes",
+      "design_authority": "target_product",
+      "requires_new_ui_decision": true,
+      "minimum_capabilities": [
+        "discover_process",
+        "launch_when_allowed",
+        "monitor_execution",
+        "view_result_summary",
+        "view_errors"
+      ]
+    }
+  },
+  "integration_clients": {
+    "output_path": "output/generated/integration-clients",
+    "project_per_external_contract": true,
+    "external_endpoint_e2e_tests_allowed": false,
+    "acl_required_for": [
+      "wsdl",
+      "soap",
+      "xsd",
+      "axis",
+      "jax-ws",
+      "external-service"
+    ],
+    "default_packaging": "maven-jar"
+  },
+  "integrations": {
+    "seed_path": "input/integrations",
+    "seed_index": "input/integrations/integrations.md",
+    "default_read_only": true,
+    "seed_is_authoritative": false,
+    "discovery_augments_seed": true
+  },
+  "libs": {
+    "root_path": "input/libs",
+    "default_read_only": true,
+    "reimplement_in_target_stack": true,
+    "output_path": "output/generated/reimplemented-libs"
+  },
+  "legacy": {
+    "root_path": "input/code",
+    "contains_legacy_sql": true,
+    "default_read_only": true,
+    "ui": {
+      "framework": "none",
+      "screen_roots": [],
+      "navigation_config": [],
+      "i18n_files": [],
+      "i18n_locales": [],
+      "i18n_label_pattern": "",
+      "screen_extensions": [],
+      "validation_config": [],
+      "context_model": ""
+    }
+  },
+  "database": {
+    "ddl_path": "input/db",
+    "engine": "auto",
+    "default_read_only": true,
+    "source_detection": {
+      "mode": "auto",
+      "accepted_artifact_kinds": [
+        "direct_sql_script",
+        "migration_artifact",
+        "embedded_sql_source",
+        "orm_mapping",
+        "structured_schema_artifact",
+        "database_binary"
+      ],
+      "dialect_policy": "infer_per_file",
+      "unknown_policy": "needs_review"
+    },
+    "pre_migration": {
+      "block_when_no_database_evidence": false,
+      "jpa_schema_source_policy": "any_extractable_database_evidence",
+      "real_database_connection_policy": "prefer_embedded",
+      "fallback_runtime": "h2_embedded",
+      "force_embedded": true
+    }
+  },
+  "documentation": {
+    "root_path": "input/documentation",
+    "default_read_only": true,
+    "launcher_destructive_regeneration_allowed": true
+  },
+  "migration": {
+    "project_name": "generic-migration-project",
+    "module_order": []
+  },
+  "architecture": {
+    "mode": "analyst_decides",
+    "selected": null,
+    "decision_source": "assessment",
+    "requires_rationale": true
+  },
+  "java": {
+    "version": "25",
+    "distribution": "project_approved",
+    "build_tool": "maven",
+    "spring_boot": {
+      "version": null,
+      "version_policy": "latest_approved_4_x"
+    }
+  },
+  "target_stack": {}
+}

@@ -1,0 +1,94 @@
+version: "1.0"
+title: External Library Replacement And Mock Strategy
+description: >
+  Generic rule for handling external/proprietary libraries that may not be
+  directly migratable to the target stack.
+
+metadata:
+  applied_to:
+    - analyst
+    - backend
+    - frontend
+    - fix
+    - validator
+  scope: Project-wide
+  priority: CRITICAL
+
+policy:
+  summary: >
+    External libraries are not automatically migrated. They must be detected,
+    classified and either replaced by target-stack functionality or explicitly
+    reported as pending integration.
+  external_library_examples:
+    - proprietary framework or platform library
+    - third-party binary without source
+    - OCX/ActiveX/VB6 control
+    - native DLL/shared object
+    - application-server service, registry dependency or installed component
+    - vendor API/JAR not present in the target stack
+  outcomes:
+    native_stack: Safely replaced by Spring Boot, React, browser APIs, Oracle/JDBC, or other final-stack capability.
+    adapter: Implement an adapter around a real available dependency.
+    mock-and-report: Create a development mock and record production integration pending.
+    blocked: Correctness depends on unavailable dependency behavior.
+
+analyst_responsibilities:
+  - Scan input/code, input/documentation and task evidence for external dependencies.
+  - Treat <legacy_code_root>/libs as legacy library evidence and input/libs (or configured migrated_libraries path) as optional previously migrated implementations. These inputs are read-only; do not analyze library internals as application business logic.
+  - Check artifact identity, version and consumed API compatibility before reusing a migrated library. Record the exact path and evidence, or why reuse is not possible.
+  - Check orchestration/config/libs/external-libraries.yaml for project-provided metadata.
+  - Decide one outcome for each dependency.
+  - Record evidence and confidence for every decision.
+  - Never mark a replacement CONFIRMED without source or runtime evidence.
+
+developer_responsibilities:
+  - Create an interface/port in the target architecture when a task pack assigns external-library work.
+  - Place mocks/adapters under infrastructure/adapters/external/<library-key>/ or the equivalent feature folder.
+  - Load unsafe mocks only in local/dev profiles.
+  - Add output/generated/PENDENCIES.md with dependency name, status, reason, replacement/mock location, production action and evidence references.
+  - Do not silently replace behavior whose semantics are unknown.
+
+qa_responsibilities:
+  fail_or_block_when:
+    - a required external dependency is neither implemented nor documented as pending
+    - a mock is active in a production profile
+    - the target-stack replacement has no evidence
+    - the task pack marks the dependency as blocking
+  pass_with_warnings_when: >
+    The dependency is non-critical or explicitly accepted as a pending integration
+    with a bounded mock.
+checklist:
+  when: "Legacy code or documentation uses an external, proprietary, binary, native, vendor or application-server library or component (framework/platform library, binary without source, OCX/ActiveX/VB6 control, native DLL/shared object, application-server service, registry dependency, installed component, or vendor API/JAR absent from the target stack)."
+  analyst:
+    - "Never assume external libraries migrate automatically: detect, classify, and either replace each with target-stack functionality or report it explicitly as pending integration."
+    - "Scan input/code, input/documentation and task evidence for external dependencies."
+    - "Treat <legacy_code_root>/libs as legacy library evidence and input/libs (or the configured migrated_libraries path) as optional previously migrated implementations; both are read-only."
+    - "Never analyze library internals as application business logic."
+    - "Before reusing a migrated library, check artifact identity, version and consumed API compatibility; record the exact path and evidence, or why reuse is not possible."
+    - "Check orchestration/config/libs/external-libraries.yaml for project-provided metadata."
+    - "Decide exactly one outcome per dependency: native_stack (safely replaced by a final-stack capability such as Spring Boot, React, browser APIs or Oracle/JDBC), adapter (around a real available dependency), mock-and-report (development mock plus pending production integration) or blocked (correctness depends on unavailable dependency behavior)."
+    - "Record evidence and confidence for every outcome decision."
+    - "Never mark a replacement CONFIRMED without source or runtime evidence."
+  backend:
+    - "If the task pack assigns external-library work: create an interface/port in the target architecture."
+    - "Place mocks/adapters under infrastructure/adapters/external/<library-key>/ or the equivalent feature folder."
+    - "Load unsafe mocks only in local/dev profiles; never activate a mock in a production profile."
+    - "Add output/generated/PENDENCIES.md with dependency name, status, reason, replacement/mock location, production action and evidence references."
+    - "Never silently replace behavior whose semantics are unknown."
+  frontend:
+    - "If the task pack assigns external-library work: create an interface/port in the target architecture."
+    - "Place mocks/adapters under infrastructure/adapters/external/<library-key>/ or the equivalent feature folder."
+    - "Load unsafe mocks only in local/dev profiles; never activate a mock in a production profile."
+    - "Add output/generated/PENDENCIES.md with dependency name, status, reason, replacement/mock location, production action and evidence references."
+    - "Never silently replace behavior whose semantics are unknown."
+  validator:
+    - "FAIL or BLOCK when a required external dependency is neither implemented nor documented as pending."
+    - "FAIL or BLOCK when a mock is active in a production profile."
+    - "FAIL or BLOCK when the target-stack replacement has no evidence."
+    - "FAIL or BLOCK when the task pack marks the dependency as blocking."
+    - "Use PASSED_WITH_WARNINGS only when the dependency is non-critical or explicitly accepted as a pending integration with a bounded mock."
+  fix:
+    - "Keep the external dependency behind an interface/port; place mocks/adapters under infrastructure/adapters/external/<library-key>/ or the equivalent feature folder."
+    - "Load unsafe mocks only in local/dev profiles; remove any mock active in a production profile."
+    - "Keep output/generated/PENDENCIES.md current: dependency name, status, reason, replacement/mock location, production action and evidence references."
+    - "Never silently replace behavior whose semantics are unknown."

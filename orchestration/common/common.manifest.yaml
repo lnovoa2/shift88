@@ -1,0 +1,66 @@
+version: 1.0
+id: common
+title: Common (Stack-Agnostic) Migration Knowledge
+status: ACTIVE
+
+purpose: >
+  Skills and rules reused by every target stack. Resolved by the
+  TargetStackRegistry and merged BEFORE each stack's specific set. These stay in
+  orchestration/skills/** (source/migration governance) and are inherited via
+  `common: inherit` in every stack manifest. Never duplicate these per stack.
+
+# Stack-agnostic skills (source-side + migration governance + testing/verification).
+# Every new target stack inherits these automatically via `common: inherit`.
+skills:
+  # Source-side governance
+  - orchestration/skills/source-stack-artifact-policy.yaml
+  - orchestration/skills/ddl-gap-evidence-policy.yaml
+  - orchestration/skills/database-evidence-classification-policy.yaml
+  # Migration execution governance
+  - orchestration/skills/project-materialization-policy.yaml
+  - orchestration/skills/task-pack-primary-context-policy.yaml
+  - orchestration/skills/external-library-mock-strategy.yaml
+  - orchestration/skills/target-framework-idiom-policy.yaml
+  # UI / screen analysis
+  - orchestration/skills/screen-analysis-procedure.yaml
+  - orchestration/skills/screen-layout-fidelity-policy.yaml
+  - orchestration/skills/frontend-runtime-parity-policy.yaml
+  - orchestration/skills/no-legacy-ui-policy.yaml
+  # Testing / verification
+  - orchestration/skills/risk-based-test-policy.yaml
+  - orchestration/skills/verification-execution-policy.yaml
+
+# Fixed stack-agnostic skills per agent. The orchestrator inlines their
+# `checklist.<agent>` items into the prompt; other skills are assigned by the
+# analyst through the task pack `applicable_skills`.
+mandatory_skills:
+  analyst:
+    - orchestration/skills/input-coherence-gate.yaml
+    - orchestration/skills/task-pack-primary-context-policy.yaml
+    - orchestration/skills/source-stack-artifact-policy.yaml
+    - orchestration/skills/target-framework-idiom-policy.yaml
+    - orchestration/skills/risk-based-test-policy.yaml
+  backend:
+    - orchestration/skills/task-pack-primary-context-policy.yaml
+    - orchestration/skills/project-materialization-policy.yaml
+    - orchestration/skills/source-stack-artifact-policy.yaml
+    - orchestration/skills/target-framework-idiom-policy.yaml
+    - orchestration/skills/verification-execution-policy.yaml
+  frontend:
+    - orchestration/skills/task-pack-primary-context-policy.yaml
+    - orchestration/skills/project-materialization-policy.yaml
+    - orchestration/skills/source-stack-artifact-policy.yaml
+    - orchestration/skills/target-framework-idiom-policy.yaml
+    - orchestration/skills/verification-execution-policy.yaml
+  validator:
+    - orchestration/skills/task-pack-primary-context-policy.yaml
+    - orchestration/skills/source-stack-artifact-policy.yaml
+    - orchestration/skills/target-framework-idiom-policy.yaml
+    - orchestration/skills/verification-execution-policy.yaml
+    - orchestration/skills/risk-based-test-policy.yaml
+  fix:
+    - orchestration/skills/task-pack-primary-context-policy.yaml
+    - orchestration/skills/target-framework-idiom-policy.yaml
+    - orchestration/skills/verification-execution-policy.yaml
+
+rules: []

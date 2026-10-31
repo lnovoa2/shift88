@@ -1,0 +1,47 @@
+{
+  "name": "auto:configure-project",
+  "kind": "ui",
+  "description": "Setup -> Project: name the migration, set slug, application profile and output Git repository, then continue.",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "#/setup/project"
+    },
+    {
+      "action": "wait",
+      "ms": 800
+    },
+    {
+      "action": "fill",
+      "selector": "#pfProjName",
+      "value": "example"
+    },
+    {
+      "action": "fill",
+      "selector": "#pfProjSlug",
+      "value": "example"
+    },
+    {
+      "action": "select",
+      "selector": "#pfActiveApp",
+      "value": "example"
+    },
+    {
+      "action": "fill",
+      "selector": "#pfProjRepo",
+      "value": "git@gitlab.com:org/migrated-app.git"
+    },
+    {
+      "action": "click",
+      "selector": "#pfProjSaveBtn"
+    },
+    {
+      "action": "wait",
+      "ms": 800
+    },
+    {
+      "action": "click",
+      "selector": "#wizNext"
+    }
+  ]
+}

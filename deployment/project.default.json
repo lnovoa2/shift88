@@ -1,0 +1,18 @@
+{
+  "project": {
+    "name": "",
+    "slug": "",
+    "package_base": "com.example",
+    "package_suffix": "migration"
+  },
+  "source": {
+    "git": {
+      "repository": "",
+      "branch": ""
+    }
+  },
+  "target_stack": {
+    "active": "java_react",
+    "active_app": ""
+  }
+}

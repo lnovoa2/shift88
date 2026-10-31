@@ -1,0 +1,19 @@
+{
+  "name": "cli:start",
+  "kind": "cli",
+  "description": "Start or resume the migration (all pending submodules, or a specific module/submodule). No innocuous variant exists; use `mg modules`/`mg state` to preview.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg start",
+      "cwd": ".",
+      "safe": false,
+      "effect": "Runs the engine: for each submodule it executes the agent pipeline and writes output/generated, state/current.json, state/runs/<run_id>/status.json and output/logs/runs/<run_id>/launcher.log. The dashboard Overview/Run reflect it live.",
+      "realCommand": "./mg start"
+    },
+    {
+      "action": "goto",
+      "url": "#/overview"
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+id: project-materialization-policy
+title: Target Project Materialization Policy
+version: 1.0
+status: required-when-target-paths-are-missing
+
+purpose: >
+  Allow implementation agents to create the minimum target project scaffold,
+  parent directories and exact files needed to satisfy assigned Scope Manifest
+  paths when the generated project or referenced files do not exist yet.
+
+applies_when:
+  any:
+    - An assigned exact path under the selected target stack output root does not have an existing target project root.
+    - An assigned exact path under a stack-declared backend/frontend/client output root does not have an existing target project root.
+    - An assigned exact file is listed in new_files or modify_files and is absent.
+    - A parent directory for an assigned exact file is absent.
+
+mandatory_rules:
+  - Use the Scope Manifest as the authority for writable files.
+  - Create only the minimal scaffold required by the target stack and the assigned exact paths.
+  - Create missing parent directories for assigned exact files.
+  - Create an absent exact file listed in new_files.
+  - When a file is listed in modify_files but is absent during initial target project bootstrap, create it and record the decision as bootstrap materialization.
+  - Do not create unrelated sample modules, demo endpoints, placeholder screens, fake entities, synthetic database migrations or unused fixtures.
+  - Do not expand globs, package-only paths, placeholders or open-ended descriptions into writable files. Mark those as task-pack defects or gaps.
+  - If the minimal scaffold requires a build descriptor or entrypoint not listed in Scope Manifest, create only the conventional file required for the selected stack and record it as scaffold support.
+
+target_stack_minimal_scaffold:
+  allowed_when: assigned paths are under the selected target stack output root and the target project root is missing.
+  may_create:
+    - stack-declared build descriptor files required by the selected target stack
+    - stack-declared source/test/resource directories required by exact assigned paths
+    - parent directories for exact assigned files
+  constraints:
+    - Use project.config.json and the resolved target stack manifest as the only source for selected target stack, language, output paths, build commands, application entry points, package/module coordinates and platform policy.
+    - Do not assume any fixed framework, package manager or source tree from this common policy.
+    - Stack-specific scaffold details must live under orchestration/target-stacks/<active-stack>/skills or agent_directives.
+
+legacy_stack_specific_scaffolds:
+  status: moved-to-stack-specific-policy
+  rule: Common materialization policy must not declare framework-specific scaffold files.
+  replacement: orchestration/target-stacks/<active-stack>/stack.manifest.yaml and stack-specific skills
+
+cross_submodule_layout_consistency:
+  purpose: >
+    Every submodule of the SAME application must target one project root and one
+    source tree as declared by the active target stack. This prevents conflicting
+    layouts when different submodules are generated in separate agent runs.
+  rules:
+    - All submodules of one application write into the single project root and source tree declared by the active target-stack output configuration. Do not create a second parallel project root or source tree for the same application.
+    - Map each source-system package or namespace to exactly one target package or namespace for the whole application, and reuse that mapping in every submodule. Never map the same source package to different target packages across submodules.
+    - Before creating a path or package for a concept, inspect the existing generated output and reuse the package or directory already used for that concept. Import cross-submodule dependencies from their single agreed location instead of re-creating or re-mapping them.
+    - The concrete project root, source tree and package coordinates come from project.config.json and the active target-stack skills, never from this framework-agnostic common policy.
+  note: Stack-specific roots, source trees and package coordinates are defined by the active target-stack skills, which specialize this rule.
+
+reporting:
+  bootstrap_note: >
+    Record scaffold support files and missing-file creation decisions in the agent output or a compact gap/note section. Include the reason, assigned path that triggered materialization and any support files created.
+checklist:
+  when: "An assigned exact path under the selected target stack output root (or a stack-declared backend/frontend/client root) has no existing target project root, an assigned exact file in new_files or modify_files is absent, or its parent directory is absent."
+  analyst:
+    - "Plan every assigned path under the single project root and source tree declared by the active target-stack output configuration; never plan a second parallel project root or source tree for the same application."
+    - "Map each source-system package or namespace to exactly one target package or namespace for the whole application and reuse that mapping in every submodule."
+    - "Before assigning a path or package for a concept, inspect existing generated output and reuse the package or directory already used for that concept."
+    - "List exact files only; never use globs, package-only paths, placeholders or open-ended descriptions that implementation agents would have to expand."
+    - "Take root, source tree and package coordinates only from project.config.json and the active target-stack skills, never from this common policy."
+  backend:
+    - "Treat the Scope Manifest as the authority for writable files."
+    - "Create only the minimal scaffold required by the target stack and the assigned exact paths."
+    - "Create missing parent directories for assigned exact files."
+    - "Create an absent exact file listed in new_files."
+    - "If a file listed in modify_files is absent during initial target project bootstrap: create it and record the decision as bootstrap materialization."
+    - "Never create unrelated sample modules, demo endpoints, placeholder screens, fake entities, synthetic database migrations or unused fixtures."
+    - "Never expand globs, package-only paths, placeholders or open-ended descriptions into writable files; mark them as task-pack defects or gaps."
+    - "If the minimal scaffold requires a build descriptor or entrypoint not listed in Scope Manifest: create only the conventional file required by the selected stack and record it as scaffold support."
+    - "If the target project root is missing for assigned paths under the selected target stack output root: create only stack-declared build descriptors, stack-declared source/test/resource directories required by exact assigned paths, and parent directories for exact assigned files."
+    - "Take the selected target stack, language, output paths, build commands, application entry points, package/module coordinates and platform policy only from project.config.json and the resolved target stack manifest; never assume a fixed framework, package manager or source tree from this common policy."
+    - "Take stack-specific scaffold details only from orchestration/target-stacks/<active-stack>/stack.manifest.yaml, stack-specific skills or agent_directives."
+    - "Write every submodule of one application into the single project root and source tree declared by the active target-stack output configuration; never create a second parallel project root or source tree."
+    - "Map each source-system package or namespace to exactly one target package or namespace for the whole application and reuse that mapping in every submodule; never map the same source package to different target packages."
+    - "Before creating a path or package for a concept, inspect the existing generated output and reuse the package or directory already used for that concept."
+    - "Import cross-submodule dependencies from their single agreed location; never re-create or re-map them."
+    - "Record scaffold support files and missing-file creation decisions in the agent output or a compact gap/note section, with the reason, the assigned path that triggered materialization and every support file created."
+  frontend:
+    - "Treat the Scope Manifest as the authority for writable files."
+    - "Create only the minimal scaffold required by the target stack and the assigned exact paths."
+    - "Create missing parent directories for assigned exact files."
+    - "Create an absent exact file listed in new_files."
+    - "If a file listed in modify_files is absent during initial target project bootstrap: create it and record the decision as bootstrap materialization."
+    - "Never create unrelated sample modules, demo endpoints, placeholder screens, fake entities, synthetic database migrations or unused fixtures."
+    - "Never expand globs, package-only paths, placeholders or open-ended descriptions into writable files; mark them as task-pack defects or gaps."
+    - "If the minimal scaffold requires a build descriptor or entrypoint not listed in Scope Manifest: create only the conventional file required by the selected stack and record it as scaffold support."
+    - "If the target project root is missing for assigned paths under the selected target stack output root: create only stack-declared build descriptors, stack-declared source/test/resource directories required by exact assigned paths, and parent directories for exact assigned files."
+    - "Take the selected target stack, language, output paths, build commands, application entry points, package/module coordinates and platform policy only from project.config.json and the resolved target stack manifest; never assume a fixed framework, package manager or source tree from this common policy."
+    - "Take stack-specific scaffold details only from orchestration/target-stacks/<active-stack>/stack.manifest.yaml, stack-specific skills or agent_directives."
+    - "Write every submodule of one application into the single project root and source tree declared by the active target-stack output configuration; never create a second parallel project root or source tree."
+    - "Map each source-system package or namespace to exactly one target package or namespace for the whole application and reuse that mapping in every submodule; never map the same source package to different target packages."
+    - "Before creating a path or package for a concept, inspect the existing generated output and reuse the package or directory already used for that concept."
+    - "Import cross-submodule dependencies from their single agreed location; never re-create or re-map them."
+    - "Record scaffold support files and missing-file creation decisions in the agent output or a compact gap/note section, with the reason, the assigned path that triggered materialization and every support file created."
+  fix:
+    - "Treat the Scope Manifest (or the defect report's explicit fix scope) as the authority for writable files."
+    - "Create only missing parent directories and absent exact assigned files needed by the fix; record any creation as bootstrap materialization with reason and triggering path."
+    - "Never create unrelated sample modules, demo endpoints, placeholder screens, fake entities, synthetic database migrations or unused fixtures."
+    - "Keep the single project root, source tree and source-to-target package mapping already used by the application; never re-create or re-map a cross-submodule dependency."

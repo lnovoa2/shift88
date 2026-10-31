@@ -1,0 +1,246 @@
+policy_id: screen_layout_fidelity
+version: 1.1
+description: >
+  Governs how the analyst and frontend agents use screen-blueprint.md.
+  The blueprint is the authoritative layout contract derived from legacy UI
+  sources. It must not be contradicted or silently ignored. Framework-agnostic:
+  all condition variable names, context model field names and label column names
+  are project-specific values read from project.config.json and from the
+  blueprint itself — this policy hardcodes none of them.
+
+applies_to:
+  - analyst
+  - frontend
+
+# ─── Analyst obligations ────────────────────────────────────────────────────
+
+analyst_rules:
+
+  blueprint_required:
+    rule: >
+      When screen-blueprint.md exists for the selected submodule, the analyst
+      MUST read it before writing the task pack. The task pack must include a
+      dedicated section "## Screen Layout Contract" that references the blueprint
+      and lists every field, section and visibility rule the frontend must
+      implement exactly.
+    on_absent: >
+      If screen-blueprint.md does not exist and the submodule has frontend scope
+      with a known legacy screen, the analyst must perform the integrated screen
+      analysis procedure before writing the task pack. If the screen cannot be
+      resolved, record SCREEN-GAP-MISSING and note that frontend fidelity cannot
+      be guaranteed without it.
+
+  label_propagation:
+    rule: >
+      Every field label in the task pack's requirement section must be quoted
+      from the blueprint label column for the primary locale (first locale
+      declared in project.config.json → legacy.ui.i18n_locales). All other
+      locale label columns from the blueprint must be included in the i18n
+      section of the task pack. The analyst must not invent or paraphrase labels.
+
+  visibility_rules_mandatory:
+    rule: >
+      Every visibility condition from the blueprint (role-gated fields, conditional
+      sections) must appear verbatim in the task pack acceptance criteria. The
+      analyst must map each legacy condition variable to its corresponding field
+      in the context model (declared in project.config.json → legacy.ui.context_model)
+      and state this mapping explicitly in the Screen Layout Contract section.
+      When legacy.ui.context_model is not set, record the condition variable
+      names as-is and mark the mapping as deferred.
+
+  tab_structure_required:
+    rule: >
+      When the blueprint contains a tabs block, the task pack must include a
+      "Tab structure" section listing each tab in blueprint order with its exact
+      label in all configured locales, and the component or route that renders it.
+      The frontend agent must not add, remove or reorder tabs relative to the blueprint.
+
+  action_classification_binding:
+    rule: >
+      The analyst must carry over the blueprint's action classification for every
+      button and link. INLINE_ACTION must not become a router navigate call.
+      PAGE_REDIRECT must reference an existing registered route. Any reclassification
+      requires explicit evidence and a gap record.
+
+# ─── Frontend obligations ────────────────────────────────────────────────────
+
+frontend_rules:
+
+  blueprint_as_layout_anchor:
+    rule: >
+      When screen-blueprint.md is referenced in the task pack, the frontend agent
+      must implement the field inventory in the blueprint order within each section.
+      Reordering fields relative to blueprint order requires a documented reason.
+
+  label_sources:
+    rule: >
+      User-facing label text must come from the blueprint label columns, not from
+      the agent's own knowledge of the domain. When the i18n system is active,
+      keys must be registered under the language namespace before use. When the
+      i18n system is not yet active, use the primary locale label text and add a
+      SCREEN-I18N-PENDING gap record.
+
+  visibility_implementation:
+    rule: >
+      Every visibility condition in the blueprint must be implemented using the
+      context model field mapping stated in the task pack Screen Layout Contract
+      section. A field that is conditionally visible in the legacy screen must be
+      conditionally visible in the target component. Silent omission of conditional
+      fields is a SCREEN-VAL-002 defect.
+
+  mandatory_field_markers:
+    rule: >
+      Fields marked mandatory=yes in the blueprint must have visible required
+      indicators and framework-appropriate validation rules. Mandatory fields
+      without validation are a SCREEN-VAL-001 defect.
+
+  tab_order_binding:
+    rule: >
+      Tabs must be rendered in blueprint order. Tab labels must use the locale
+      values from the blueprint. Auto-generated or paraphrased tab labels are a
+      SCREEN-VAL-003 defect.
+
+  no_extra_fields:
+    rule: >
+      The frontend must not add fields that do not appear in the blueprint or
+      in the functional spec. Extra fields not backed by a legacy source are a
+      scope violation.
+
+  content_fit:
+    rule: >
+      Content-heavy sections such as tables, repeated rows, long labels/actions
+      or variable-width identifiers must fit inside the common screen layout.
+      Use responsive containers, stable table widths, internal horizontal scroll
+      for wide tabular data and long-text wrapping. Content must not create
+      page-level horizontal overflow, overlap adjacent UI or resize the layout
+      unpredictably.
+
+# ─── Validator checks ────────────────────────────────────────────────────────
+
+validator_checks:
+
+  - id: SCREEN-VAL-001
+    check: >
+      When screen-blueprint.md exists, verify that every mandatory field in the
+      blueprint appears in the rendered component with a required marker and
+      validation rule.
+    failure_action: defect
+
+  - id: SCREEN-VAL-002
+    check: >
+      Verify that no field in the blueprint with a visibility condition is
+      rendered unconditionally.
+    failure_action: defect
+
+  - id: SCREEN-VAL-003
+    check: >
+      Verify that tab count and order match the blueprint tabs block.
+    failure_action: defect
+
+  - id: SCREEN-VAL-004
+    check: >
+      Verify that label text for the primary locale matches the corresponding
+      blueprint label column for all non-hidden fields.
+    failure_action: warning
+
+  - id: SCREEN-VAL-005
+    check: >
+      Verify that no INLINE_ACTION from the blueprint was implemented as a
+      router navigate call.
+    failure_action: defect
+
+  - id: SCREEN-VAL-006
+    check: >
+      Verify that content-heavy sections fit their rendered content: wide tables
+      scroll within their own section, the page has no horizontal overflow, and
+      long values/actions do not overlap or resize the layout unexpectedly.
+    failure_action: defect
+
+# ─── Gap escalation ──────────────────────────────────────────────────────────
+
+gap_records:
+  prefix: SCREEN-GAP
+  owner: analyst
+  escalation: >
+    Gaps with type MISSING_KEY or UNKNOWN_VISIBILITY_VAR must be resolved
+    before the submodule is closed. Gaps with type MISSING_SCREEN or
+    UNKNOWN_DTO_FIELD may be deferred if the field is non-critical and the
+    analyst documents the deferral reason.
+
+
+
+# ─── Functional executability checks ────────────────────────────────────────
+
+functional_executability_rules:
+  frontend_owned_validation: >
+    Route/layout/startup validation must be represented in the generated
+    frontend project as source-level structure and runnable smoke/test evidence.
+    Do not rely on a SEM-side standalone script as the final proof that the
+    generated frontend is executable.
+  navigable_routes_inside_layout: >
+    Every route that appears in menus, legacy aliases, tests, functional docs,
+    task-pack route/menu tables or generated route manifests must render inside
+    the common application layout. A route that loads without the menu/header is
+    not executable even when the HTTP page returns 200.
+  browser_startup_required: >
+    Startup validation must be functional: open the main screen, verify the menu
+    is visible, verify no dashboard/initial-screen error state appears, and check
+    real API calls return 2xx responses through the generated frontend runtime
+    API resolver. Port checks and HTTP 200 alone are not sufficient to close
+    frontend executability.
+  deployment_origin_required: >
+    Browser origin checks must use the exact public origin used to load the
+    frontend. For Docker or unknown servers, this is the externally visible URL,
+    not a container-internal hostname. Localhost/127.0.0.1 handling is only a
+    local-development special case of the same exact-origin rule.
+  stale_typescript_artifacts: >
+    In Vite/React/TypeScript output, generated .js, .js.map, .d.ts and .d.ts.map
+    files under src that have sibling .ts or .tsx sources are stale artifacts and
+    may shadow the current router/layout implementation. Remove or report them.
+  content_fit_required: >
+    Browser/smoke evidence for frontend scope with tables or repeated rows must
+    verify that the page has no horizontal overflow and any wide table scrolls
+    inside its own section.
+  validator_evidence: >
+    Validator must execute the generated frontend project's own relevant test,
+    smoke or browser command and cite its artifacts. If no such generated
+    frontend evidence exists for frontend scope, report a defect instead of
+    replacing it with an external SEM-only script.
+checklist:
+  when: "screen-blueprint.md exists for the submodule, or the submodule has frontend scope with a known legacy screen."
+  analyst:
+    - "Treat screen-blueprint.md as the authoritative layout contract; never contradict or silently ignore it; take condition variables, context model fields and label column names only from project.config.json and the blueprint."
+    - "If screen-blueprint.md exists: read it before writing the task pack and add `## Screen Layout Contract` referencing it and listing every field, section and visibility rule the frontend must implement exactly."
+    - "If screen-blueprint.md is absent and frontend scope has a known legacy screen: run the integrated screen analysis procedure first; if the screen cannot be resolved, record SCREEN-GAP-MISSING and note frontend fidelity cannot be guaranteed."
+    - "Quote every field label in the requirements from the blueprint primary-locale column (first locale in legacy.ui.i18n_locales); include all other locale columns in the task pack i18n section; never invent or paraphrase labels."
+    - "Copy every blueprint visibility condition (role-gated fields, conditional sections) verbatim into acceptance criteria."
+    - "Map each legacy condition variable to its legacy.ui.context_model field and state the mapping in Screen Layout Contract; if context_model is not set, record variable names as-is and mark the mapping deferred."
+    - "If the blueprint has a tabs block: add a `Tab structure` section listing each tab in blueprint order with exact labels in all configured locales and the component or route that renders it."
+    - "Carry over the blueprint action classification for every button and link: INLINE_ACTION never becomes a router navigate call; PAGE_REDIRECT references an existing registered route; reclassification needs explicit evidence and a gap record."
+    - "Own SCREEN-GAP records: MISSING_KEY and UNKNOWN_VISIBILITY_VAR must be resolved before closing the submodule; MISSING_SCREEN or UNKNOWN_DTO_FIELD may be deferred only for non-critical fields with a documented deferral reason."
+    - "Require frontend-owned route/layout/startup validation as source-level structure and runnable smoke/test evidence in the generated frontend project, never a SEM-side standalone script."
+  frontend:
+    - "Implement the blueprint field inventory in blueprint order within each section; reordering requires a documented reason."
+    - "Take user-facing label text from the blueprint label columns, never from domain knowledge; if i18n is active, register keys under the language namespace before use; if not, use primary-locale text and add a SCREEN-I18N-PENDING gap."
+    - "Implement every blueprint visibility condition with the context model mapping in Screen Layout Contract; keep legacy conditional fields conditional; silent omission is SCREEN-VAL-002."
+    - "Give mandatory=yes fields a visible required indicator and framework-appropriate validation; missing validation is SCREEN-VAL-001."
+    - "Render tabs in blueprint order with blueprint locale labels; never add, remove or reorder tabs; auto-generated or paraphrased tab labels are SCREEN-VAL-003."
+    - "Never add fields absent from the blueprint and functional spec; extra fields without legacy source are a scope violation."
+    - "Fit content-heavy sections (tables, repeated rows, long labels/actions, variable-width identifiers) inside the common layout with responsive containers, stable table widths, internal horizontal scroll for wide tables and long-text wrapping; never cause page-level horizontal overflow, overlap or unpredictable resizing."
+    - "Never implement an INLINE_ACTION as a router navigate call; point PAGE_REDIRECT at an existing registered route."
+    - "Represent route/layout/startup validation in the generated frontend project as source-level structure and runnable smoke/test evidence; never rely on a SEM-side standalone script as final proof."
+    - "Render every route from menus, legacy aliases, tests, functional docs, task-pack route/menu tables or route manifests inside the common application layout; a route without menu/header is not executable even with HTTP 200."
+    - "Make startup validation functional: open the main screen, verify the menu is visible, verify no dashboard/initial-screen error state, and check real API calls return 2xx through the generated frontend runtime API resolver; port checks and HTTP 200 alone are insufficient."
+    - "Check browser origin against the exact public origin used to load the frontend (externally visible URL for Docker or unknown servers, never a container-internal hostname); localhost/127.0.0.1 is only a local special case."
+    - "In Vite/React/TypeScript output, remove or report generated .js, .js.map, .d.ts and .d.ts.map files under src that have sibling .ts/.tsx sources; they may shadow the current router/layout."
+    - "For scope with tables or repeated rows, make browser/smoke evidence verify no page horizontal overflow and that wide tables scroll inside their own section."
+  validator:
+    - "SCREEN-VAL-001 (defect): if screen-blueprint.md exists, every blueprint mandatory field appears in the rendered component with a required marker and validation rule."
+    - "SCREEN-VAL-002 (defect): no blueprint field with a visibility condition is rendered unconditionally."
+    - "SCREEN-VAL-003 (defect): tab count and order match the blueprint tabs block."
+    - "SCREEN-VAL-004 (warning): primary-locale label text matches the blueprint label column for all non-hidden fields."
+    - "SCREEN-VAL-005 (defect): no blueprint INLINE_ACTION is implemented as a router navigate call."
+    - "SCREEN-VAL-006 (defect): content-heavy sections fit: wide tables scroll within their section, no page horizontal overflow, long values/actions do not overlap or resize the layout."
+    - "Fail closure while MISSING_KEY or UNKNOWN_VISIBILITY_VAR gaps remain; accept deferred MISSING_SCREEN or UNKNOWN_DTO_FIELD only for non-critical fields with documented reason."
+    - "Execute the generated frontend project's own relevant test, smoke or browser command and cite its artifacts; if no such evidence exists for frontend scope, report a defect instead of using an external SEM-only script."
+    - "Fail routes that render without the common layout (menu/header), startup checks limited to ports or HTTP 200, origin checks not using the exact public origin, and stale .js/.d.ts artifacts shadowing .ts/.tsx sources under src."

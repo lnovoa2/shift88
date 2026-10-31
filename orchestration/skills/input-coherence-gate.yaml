@@ -1,0 +1,105 @@
+version: 1.0
+name: input-coherence-gate
+title: Input Coherence Gate
+description: >
+  Stack-agnostic gate that verifies input documentation and input legacy code
+  describe the SAME system before any task pack is produced. When the documented
+  technology family and the code's technology family are fundamentally
+  incompatible, the migration must BLOCK and escalate — never infer a mapping.
+  The selected target stack may differ from the legacy stack; that is expected
+  migration scope and is not a blocker by itself.
+
+principle: >
+  Mapping is a valid OUTPUT when both inputs describe the same system in
+  different notations. Mapping cannot fix a misaligned SYSTEM. If documentation
+  describes one technology family and the code is another, either the docs are
+  wrong or the code is wrong. A target-stack transformation can be intended, but
+  it starts after the legacy inputs agree. Continuing on inference produces code
+  that compiles but solves the wrong problem.
+
+definitions:
+  documented_stack: >
+    The technology family implied by the functional documentation (build files,
+    entry points, packaging, dependencies and platform terms it names).
+  source_stack: >
+    The technology family of the configured legacy source root (input/code by default; build/manifest
+    files present and the dominant source-file kinds).
+  incompatible_families: >
+    Two stacks whose language/runtime groups differ such that behavior cannot be
+    preserved by translation alone (for example a desktop/script runtime versus a
+    server/JVM runtime). Version upgrades and declared tech migrations within an
+    approved scope are NOT incompatibilities.
+  declared_transformation: >
+    An explicit, human-approved decision to change from the coherent legacy stack
+    to the selected target stack. It is useful migration metadata, but it does
+    not authorize a mismatch between input/documentation and the configured legacy source root.
+
+verdicts:
+  - COHERENT   # docs and code agree, or are safely compatible → proceed
+  - REVIEW     # weak/ambiguous signal → warn, proceed with caution
+  - BLOCKED    # confident, incompatible families between docs and legacy code → stop and escalate
+  - UNKNOWN    # insufficient evidence on one/both sides → gather evidence, do not assert coherence
+
+mandatory_decision_rule: >
+  Before writing submodule-task-pack.md, the analyst must confirm the documented
+  stack and the source stack belong to the same technology group. This check is
+  a precondition, not a downstream observation. Do NOT downgrade a whole-system
+  mismatch to a "documentation artefact" and continue. Do NOT compare either
+  input stack against the selected target stack as a blocking condition.
+
+analyst_procedure:
+  - step: Identify the documented technology family from the submodule guide and platform documentation (do not modify input/**).
+  - step: Identify the source technology family from the configured legacy source root via CodeGraph and build/manifest files.
+  - step: >
+      Compare the documented legacy family with the source-code legacy family.
+      If they belong to the same group, proceed, even when the selected target
+      stack is different. If they are incompatible, set status BLOCKED and stop;
+      transformation or override metadata cannot bypass this source-input check.
+  - step: >
+      On BLOCKED, emit a blocker report; write submodule-task-pack.md only as a BLOCKED task pack (verdict, exact evidence, owner, revalidation trigger; no tasks, requirements or mapping), because the runner requires that artifact. Generate no
+      implementation task list or mapping. Escalate for human clarification.
+
+blocker_report_contract:
+  location: .migration-reports/coherence-blocker-<timestamp>.md
+  required_sections:
+    - Summary of the incompatibility (documented family vs source family), stated agnostically from detected evidence — never a canned example.
+    - Evidence for the documented family (concrete files, entry points, packaging, dependency terms).
+    - Evidence for the source family (build files present, dominant source-file kinds).
+    - Why it blocks (semantic mismatch, requirements inversion, corruption risk, "compiles but wrong system").
+    - Resolution checklist for a human (verify documentation and code are the same legacy source system; keep any target transformation declared separately; re-run clean).
+
+automation:
+  detector: >
+    scripts/stack_coherence.py implements the agnostic detector and the same
+    verdict vocabulary. HeadlessMigrator.start enforces it as a hard gate before a
+    run begins and writes the blocker report automatically. The analyst gate is the
+    in-run backstop for cases the file-signal detector cannot see (e.g. two
+    same-language projects that are still different systems).
+  override: >
+    migration.declared_transformation, migration.allow_stack_mismatch and
+    SEM_ALLOW_STACK_MISMATCH document an intentional target-stack migration;
+    they do not allow proceeding when input/documentation and the configured legacy source root describe
+    incompatible legacy technology families.
+
+prohibited:
+  - inferring a target-native mapping from documentation whose stack does not match the code
+  - treating a whole-system stack mismatch as a documentation-generation artefact
+  - generating an implementation task pack, task list or requirements when the verdict is BLOCKED (only the BLOCKED task pack is written)
+  - hardcoding specific technology names into detection logic or reports (families are data-driven)
+checklist:
+  when: "Always, before writing any task pack (hard precondition, not a downstream observation)."
+  analyst:
+    - "Identify the documented technology family from the submodule guide and platform documentation (build files, entry points, packaging, dependencies and platform terms it names); never modify input/**."
+    - "Identify the source technology family of the configured legacy source root (input/code by default) via CodeGraph and build/manifest files present and the dominant source-file kinds."
+    - "Before writing submodule-task-pack.md, confirm the documented stack and the source stack belong to the same technology group."
+    - "Treat as incompatible only language/runtime groups whose behavior cannot be preserved by translation alone (e.g. desktop/script runtime versus server/JVM runtime); version upgrades and declared tech migrations within approved scope are not incompatibilities."
+    - "If both legacy families are in the same group: proceed, even when the selected target stack differs."
+    - "Never compare either input stack against the selected target stack as a blocking condition."
+    - "Use verdicts: COHERENT (agree or safely compatible: proceed), REVIEW (weak/ambiguous signal: warn and proceed with caution), BLOCKED (confident incompatible families: stop and escalate), UNKNOWN (insufficient evidence: gather evidence, never assert coherence)."
+    - "If the families are incompatible: set status BLOCKED, emit `.migration-reports/coherence-blocker-<timestamp>.md`, escalate for human clarification, write `submodule-task-pack.md` only as a BLOCKED task pack (verdict, exact evidence, owner, revalidation trigger; no tasks, requirements or mapping), because the runner requires that artifact, and stop."
+    - "Blocker report sections: incompatibility summary (documented vs source family, stated agnostically from detected evidence, never a canned example); documented-family evidence (files, entry points, packaging, dependency terms); source-family evidence (build files present, dominant source-file kinds); why it blocks (semantic mismatch, requirements inversion, corruption risk, compiles-but-wrong-system); human resolution checklist (verify docs and code are the same legacy system, keep target transformation declared separately, re-run clean)."
+    - "Never downgrade a whole-system docs-versus-code mismatch to a documentation(-generation) artefact and continue."
+    - "Never infer a target-native mapping from documentation whose stack does not match the code."
+    - "Never let migration.declared_transformation, migration.allow_stack_mismatch or SEM_ALLOW_STACK_MISMATCH bypass incompatible legacy families between input/documentation and the legacy source root; they only document an intentional target-stack migration."
+    - "Act as the in-run backstop to scripts/stack_coherence.py: catch cases file signals miss, e.g. two same-language projects that are still different systems."
+    - "Never hardcode specific technology names in detection reasoning or reports; families are data-driven from detected evidence."

@@ -1,0 +1,19 @@
+{
+  "name": "cli:reopen-abort",
+  "kind": "cli",
+  "description": "Reopen an aborted submodule for a new run (scope qa/implement/all). No innocuous variant.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg reopen-abort --module \"Modulo\" --submodule \"Submodulo\" --scope qa",
+      "cwd": ".",
+      "safe": false,
+      "effect": "Marks the abort reopenable so a later start re-runs it. GET /api/aborts and the Overview attention list update accordingly.",
+      "realCommand": "./mg reopen-abort --module \"Modulo\" --submodule \"Submodulo\" --scope qa"
+    },
+    {
+      "action": "goto",
+      "url": "#/overview"
+    }
+  ]
+}

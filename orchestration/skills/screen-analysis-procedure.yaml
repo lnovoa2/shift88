@@ -1,0 +1,223 @@
+version: 1.0
+title: Screen Analysis Procedure
+description: >
+  Reads the legacy UI sources declared in project.config.json → legacy.ui during analyst preparation for
+  the selected module/submodule and produces one screen-blueprint.md and an
+  updated screen-nav-tree.md. Framework-agnostic: all paths, file extensions,
+  label patterns and framework details come from project.config.json.
+
+parameters:
+  - key: module
+    input_type: string
+    description: "Module name selected by the orchestrator"
+    requirement: required
+  - key: submodule
+    input_type: string
+    description: "Submodule name (matches the submodule spec filename)"
+    requirement: required
+
+prompt: |
+  ## Global Language Rule
+
+  Blueprint structural annotations and technical fields must be in English.
+  Field label columns must carry the exact text resolved from the legacy i18n
+  resource files declared in project.config.json → legacy.ui.i18n_files.
+  One label column per locale declared in legacy.ui.i18n_locales; column
+  header is the locale code.
+
+  ## Step 0 — Read project.config.json
+
+  Before reading any other file, read project.config.json and extract the
+  following keys. All subsequent steps use ONLY these values — no path,
+  extension, tag name, property filename or framework name may be hardcoded.
+
+  Required keys:
+    legacy.root_path              — base directory for all legacy source reads
+    legacy.ui.framework           — UI framework identifier
+    legacy.ui.screen_roots        — list of directories (under root_path) containing screen files
+    legacy.ui.navigation_config   — list of navigation graph descriptor files (under root_path)
+    legacy.ui.i18n_files          — ordered list of i18n resource files (under root_path)
+    legacy.ui.i18n_locales        — list of {code, file_suffix} objects
+    legacy.ui.i18n_label_pattern  — pattern used in screen files to reference i18n keys
+    legacy.ui.screen_extensions   — list of file extensions for screen files
+    legacy.ui.validation_config   — list of validation descriptor files (optional)
+    legacy.ui.context_model       — path to the generated context/permission model (optional)
+    documentation.root_path       — functional spec root (to resolve ambiguous scope)
+
+  ## Step 1 — Navigation graph
+
+  Read every file listed in legacy.ui.navigation_config (resolved under
+  legacy.root_path). Build the navigation graph — nodes (screens/views),
+  edges (transitions with triggers and conditions) and entry points.
+
+  Use CodeGraph first to narrow scope:
+  - Locate the submodule and its entry points with the `codegraph_*` MCP tools when available (never replace a call with shell text); otherwise run the CodeGraph CLI via shell.
+
+  Do not modify any file under legacy.root_path, database.ddl_path or
+  documentation.root_path.
+
+  ## Step 2 — Submodule scope
+
+  Identify which navigation graph nodes belong to the submodule {{ submodule }}.
+  Consult:
+  1. `{{ doc_spec_path }}` — orchestrator-selected submodule guide with screen names, action names or page titles when available.
+  2. Directory/package naming under legacy.ui.screen_roots.
+  3. CodeGraph query for the submodule keyword.
+
+  Record unresolved nodes as SCR-GAP-NNN gaps with type SCOPE_AMBIGUOUS.
+
+  ## Step 3 — Screen file extraction
+
+  For each screen file in the submodule scope, detect and read the complete
+  include/import tree (the exact include mechanism depends on the framework —
+  infer it from the file format). Extract:
+
+  - Form fields: name/binding, type, maxlen, default_value, js_triggers.
+  - Sections and groupings: named containers, panels, fieldsets — preserve hierarchy.
+  - Tab structure: tab identifiers, label references, included fragments, order.
+  - Mandatory markers: from visual markers, label suffixes or validation_config.
+  - Role-conditional visibility: every conditional construct gating a field or
+    section — capture the condition variable name EXACTLY as it appears in the
+    source, the operator, the value and whether the field is shown or hidden.
+
+  ## Step 4 — Label resolution
+
+  For every label reference matching legacy.ui.i18n_label_pattern, extract the
+  key. Resolve it against legacy.ui.i18n_files in order (first match wins).
+  For each locale in legacy.ui.i18n_locales, find the file whose path contains
+  the locale file_suffix and read the key value.
+
+  Mark unresolved keys as [MISSING_KEY: <key>].
+  Mark present-but-empty keys as [EMPTY_KEY: <key>].
+  When English locale is absent or the key is absent from the English file,
+  derive from the primary locale and mark [derived].
+  For label literals not referenced through the i18n mechanism, record the
+  literal in the primary locale column and mark other columns [no-i18n].
+
+  ## Step 5 — Action classification
+
+  Classify every interactive element that triggers navigation or server
+  interaction as one of:
+    INLINE_ACTION   — submits data; response stays on same view
+    PAGE_REDIRECT   — navigates to a distinct page within the app
+    EXTERNAL_LINK   — opens a URL outside the app
+    AJAX_CALL       — server call without full page navigation
+    MODAL_OPEN      — opens an overlay/modal dialog
+    UNKNOWN         — cannot be classified (gap required)
+
+  UNKNOWN is always a gap — it cannot stand as a final classification.
+
+  ## Output
+
+  Generate these supporting analysis artifacts before writing the task pack:
+
+    output/generated/specs/{{ module }}/{{ submodule }}/screen-blueprint.md
+    output/generated/specs/screen-nav-tree.md  (update incrementally; preserve existing nodes)
+
+  ### screen-blueprint.md required sections (in order)
+
+  1. Header:
+     - Submodule and module names
+     - legacy.ui.framework value as read from project.config.json
+     - Screen files read (exact paths relative to legacy.root_path)
+     - Navigation config files read
+     - i18n files read per locale
+     - ## Framework Detection section ONLY when framework was inferred, not declared
+     - Extraction marker (timestamp-free: use submodule+commit-ref if available)
+
+  2. Screen inventory — one section per logical screen.
+     Each screen section must contain:
+
+     a) Navigation wiring block (framework-neutral YAML):
+        screen_id / screen_file / controller / form_model /
+        entry_transitions / exit_transitions
+
+     b) Tab structure block (when present; one locale label per i18n_locales entry):
+        id / label_<code> per locale / fragment / order / visibility
+
+     c) Field inventory table (columns in fixed order):
+        order | name | type | maxlen | label_<locale1> | label_<locale2> | ... |
+        mandatory | visibility | js_triggers
+        One label column per locale in i18n_locales. order is 1-based within
+        its section, preserving top-to-bottom source order.
+
+     d) Actions table:
+        label_<locale1> | label_<locale2> | ... | element_type | classification | target
+
+  3. Context model mapping — when legacy.ui.context_model is set, map every
+     visibility condition variable found in screen sources to the corresponding
+     field in the context model file. When not set, record variables as-is and
+     note mapping is deferred.
+
+  4. Gaps section (SCR-GAP-NNN records):
+     type: MISSING_KEY | MISSING_SCREEN | UNKNOWN_ACTION | UNKNOWN_VISIBILITY_VAR |
+           SCOPE_AMBIGUOUS | FRAMEWORK_INFERRED
+
+  ### Fallback when no legacy screen exists
+
+  If the submodule has no screens in legacy.ui.screen_roots (confirmed by
+  CodeGraph and direct inspection), set in the blueprint header:
+    legacy_screen: NONE
+    design_authority: analyst
+
+  The blueprint body is empty except for a single SCR-GAP-001 gap of type
+  MISSING_SCREEN. The analyst must then apply `orchestration/skills/no-legacy-ui-policy.yaml`
+  and may design target UI only through a documented `New UI Decision`.
+  `legacy_screen: NONE` covers screen files only: legacy UI component sources in the
+  submodule (custom tags, server-side markup renderers, view helpers, markup templates)
+  keep frontend scope per `source-stack-artifact-policy` `legacy_ui_component_sources`.
+
+  ### screen-nav-tree.md
+
+  Update incrementally. Add this submodule's nodes and edges; do not remove
+  existing nodes from other submodules. Required sections:
+  - Navigation graph (YAML adjacency: id/module/submodule/screen_file/
+    entry_point/tabs/transitions)
+  - Submodule index (submodule → list of screen_ids)
+  - Unresolved transitions (edges whose target has not yet been extracted)
+
+  ## Quality Rules
+
+  - No path, tag name, label key prefix, property filename or framework detail
+    may be hardcoded in this recipe execution. Every such value must have been
+    read from project.config.json in Step 0.
+  - Every field in every screen file must appear in the blueprint, including
+    hidden fields.
+  - Label columns must never be empty; use [hidden] / [MISSING_KEY] / [EMPTY_KEY]
+    / [no-i18n] as appropriate.
+  - Do not invent or paraphrase labels.
+  - Tab structure must be complete; a missing tab is worse than a gap record.
+  - Action classification must be explicit; UNKNOWN requires a gap record.
+  - The blueprint supplements but does not replace the orchestrator-selected submodule guide.
+  - screen-nav-tree.md must be written atomically: add this submodule's nodes
+    before writing, do not overwrite the file's prior content.
+checklist:
+  when: "The selected submodule has frontend scope and project.config.json -> legacy.ui declares screen evidence; run during the analyst run before writing the task pack."
+  analyst:
+    - "Write blueprint structural annotations and technical fields in English; fill label columns with the exact text from legacy.ui.i18n_files, one column per locale in legacy.ui.i18n_locales, headed by the locale code."
+    - "Step 0: read project.config.json first and take only these values: legacy.root_path, legacy.ui.framework, legacy.ui.screen_roots, legacy.ui.navigation_config, legacy.ui.i18n_files, legacy.ui.i18n_locales, legacy.ui.i18n_label_pattern, legacy.ui.screen_extensions, legacy.ui.validation_config (optional), legacy.ui.context_model (optional), documentation.root_path."
+    - "Never hardcode a path, extension, tag name, label key prefix, property filename or framework name; every such value comes from Step 0."
+    - "Step 1: read every legacy.ui.navigation_config file under legacy.root_path and build the navigation graph: nodes (screens/views), edges (transitions with triggers and conditions) and entry points."
+    - "Locate the submodule and its entry points with the configured CodeGraph MCP server first (CLI only as the analyst fallback when MCP tools are unavailable)."
+    - "Never modify files under legacy.root_path, database.ddl_path or documentation.root_path."
+    - "Step 2: map navigation nodes to the submodule using `{{ doc_spec_path }}` (screen names, action names, page titles), directory/package naming under legacy.ui.screen_roots, and a CodeGraph query for the submodule keyword; record unresolved nodes as SCR-GAP-NNN gaps with `type: SCOPE_AMBIGUOUS`."
+    - "Step 3: for each in-scope screen file, read its complete include/import tree (infer the mechanism from the file format) and extract form fields (name/binding, type, maxlen, default_value, js_triggers), sections/groupings with hierarchy, tabs (id, label reference, fragment, order), and mandatory markers (visual markers, label suffixes or validation_config)."
+    - "Step 3: capture every role-conditional visibility construct gating a field or section: condition variable name EXACTLY as in source, operator, value, and shown or hidden."
+    - "Step 4: extract each key matching legacy.ui.i18n_label_pattern; resolve it against legacy.ui.i18n_files in order (first match wins); per locale, read the value from the file whose path contains the locale file_suffix."
+    - "Step 4: mark unresolved keys [MISSING_KEY: <key>] and empty keys [EMPTY_KEY: <key>]; if the English locale or English key is absent, derive from the primary locale and mark [derived]; record non-i18n literals in the primary locale column and mark other columns [no-i18n]."
+    - "Step 5: classify every navigation or server-interaction element as INLINE_ACTION, PAGE_REDIRECT, EXTERNAL_LINK, AJAX_CALL, MODAL_OPEN or UNKNOWN; UNKNOWN always requires a gap and is never final."
+    - "Write `output/generated/specs/{{ module }}/{{ submodule }}/screen-blueprint.md` and update `output/generated/specs/screen-nav-tree.md` before writing the task pack."
+    - "Blueprint section 1 Header: submodule and module names, legacy.ui.framework as read, screen files read (paths relative to legacy.root_path), navigation config files read, i18n files read per locale, `## Framework Detection` only when the framework was inferred, and a timestamp-free extraction marker (submodule plus commit ref if available)."
+    - "Blueprint section 2 Screen inventory, one section per logical screen: navigation wiring YAML (screen_id, screen_file, controller, form_model, entry_transitions, exit_transitions); tab block when present (id, label_<code> per locale, fragment, order, visibility)."
+    - "Blueprint field table columns in fixed order: order | name | type | maxlen | label_<locale> per locale | mandatory | visibility | js_triggers; order is 1-based within its section, preserving top-to-bottom source order."
+    - "Blueprint actions table: label_<locale> per locale | element_type | classification | target."
+    - "Blueprint section 3 Context model mapping: if legacy.ui.context_model is set, map every visibility condition variable to its context model field; otherwise record variables as-is and note mapping is deferred."
+    - "Blueprint section 4 Gaps: SCR-GAP-NNN records typed MISSING_KEY, MISSING_SCREEN, UNKNOWN_ACTION, UNKNOWN_VISIBILITY_VAR, SCOPE_AMBIGUOUS or FRAMEWORK_INFERRED."
+    - "If no screens exist in legacy.ui.screen_roots (confirmed by CodeGraph and direct inspection): set header `legacy_screen: NONE` and `design_authority: analyst`, leave the body empty except gap SCR-GAP-001 of type MISSING_SCREEN, apply `orchestration/skills/no-legacy-ui-policy.yaml`, and design target UI only through a documented `New UI Decision`."
+    - "`legacy_screen: NONE` covers screen files only; legacy UI component sources in the submodule keep frontend scope (source-stack-artifact-policy)."
+    - "Update screen-nav-tree.md incrementally and atomically: add this submodule's nodes and edges before writing, never remove other submodules' nodes or overwrite prior content."
+    - "screen-nav-tree.md sections: navigation graph (YAML adjacency: id, module, submodule, screen_file, entry_point, tabs, transitions), submodule index (submodule -> screen_ids), unresolved transitions (edges whose target is not yet extracted)."
+    - "Include every field of every screen file in the blueprint, including hidden fields."
+    - "Never leave a label column empty; use [hidden], [MISSING_KEY], [EMPTY_KEY] or [no-i18n]; never invent or paraphrase labels."
+    - "Keep tab structure complete; a missing tab is worse than a gap record."
+    - "Use the blueprint to supplement, never replace, the orchestrator-selected submodule guide; use it as the task pack Screen Layout Contract."

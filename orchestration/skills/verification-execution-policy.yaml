@@ -1,0 +1,155 @@
+version: 1.0
+id: verification-execution-policy
+title: Verification Execution Policy
+status: ACTIVE
+
+purpose: >
+  Reduce wall-clock time and model tokens while preserving quality by choosing
+  the cheapest verification profile that can prove the current risk.
+
+profiles:
+  quick:
+    intent: Developer feedback while implementing.
+    use_when:
+      - local code edits are incomplete or recently applied
+      - checking syntax, type errors, generated sources or immediate compile risk
+    examples:
+      backend:
+        - compile or test-compile
+        - one directly impacted unit test class
+      frontend:
+        - typecheck
+        - one directly impacted Vitest file
+    avoid:
+      - full clean verify by default
+      - e2e/browser suites by default
+
+  targeted:
+    intent: Prove the changed behavior or a concrete defect.
+    use_when:
+      - validating a fix_attempt
+      - validating a required_revalidation list from defect-report.md
+      - a task touches one feature, endpoint, repository, component or contract slice
+    required_scope:
+      - original failing command or closest reproducible equivalent
+      - tests mapped to affected REQ/AC/TEST IDs
+      - directly impacted contract/security/persistence/wiring checks
+    examples:
+      backend:
+        - mvn test with -Dtest for impacted classes when supported
+        - compile/testCompile when generated sources, signatures or wiring changed
+      frontend:
+        - npm/pnpm typecheck plus impacted Vitest/MSW/component tests
+        - build only when routing, bundling, env or public app integration changed
+
+  full:
+    intent: Final closure confidence.
+    use_when:
+      - closing a submodule with PASSED/PASSED_WITH_WARNINGS
+      - initial validation when no active defect exists and no recent full validation covers the current code state
+      - changes affect runtime wiring, security, datasource, OpenAPI generation, global config, package/build config or cross-feature contracts
+      - targeted revalidation passed after fix and the submodule is about to be closed
+    examples:
+      backend:
+        - repository-defined full Maven validation such as mvn verify
+      frontend:
+        - repository-defined typecheck/test/build sequence
+
+command_output_policy:
+  principle: Keep command output compact without hiding exit status.
+  requirements:
+    - Do not pipe build/test commands through filters unless pipefail or equivalent preserves the real command exit code.
+    - For passing commands, record command, exit code and short summary only.
+    - For failing commands, include the smallest useful excerpt: failing test name, assertion/error, file path and first actionable stack frame.
+    - Do not paste full Maven/npm logs into reports or prompts.
+    - Prefer rerunning a targeted failing test over repeatedly running a full suite while diagnosing.
+
+validator_policy:
+  closure_gate:
+    - Do not write validation-report.md with PASSED/PASSED_WITH_WARNINGS and do not write defect-report.resolved.md unless full profile evidence is current for the same source state.
+    - Current source state means the same generated code, tests, contracts and build files that are being closed.
+    - If full evidence is missing, stale or from before a fix, validation remains FAILED, BLOCKED or NEEDS_REVIEW.
+    - Do not mark a requirement complete when its implementation contains TODO-only branches, placeholder tests, static success assertions, no-op callbacks or comments describing intended behavior without executing it. If a stub remains, bind it to a documented out-of-scope gap or fail the owning requirement.
+  direct_validation:
+    - use full profile before writing validation-report.md PASSED unless a current full validation for the same source state already exists
+  after_fix:
+    - start with targeted profile from defect-report.required_revalidation and fix_attempt.required_revalidation
+    - if targeted fails, keep defect-report.md active and do not run full profile just to confirm failure
+    - if targeted passes and the submodule is closing, run full profile once before writing defect-report.resolved.md
+  non_fixable_defects:
+    - do not enter fix loop for scope violations, specification defects, missing external decisions or environment blockers
+
+fix_policy:
+  - limit work to the reported defect, the corrected files and direct dependencies proven by CodeGraph/build/test impact
+  - do not perform opportunistic refactors, formatting sweeps, unrelated cleanup or broad test rewrites
+  - reproduce the original defect with the cheapest command that proves it
+  - after changes, run quick profile first
+  - run targeted profile for required_revalidation and the corrected behavior only
+  - do not run full profile unless the defect itself is build-wide/global or targeted evidence cannot prove the risk
+
+agent_policy:
+  backend_frontend:
+    - run quick profile during implementation
+    - run targeted profile for changed behavior and required task-pack evidence
+    - do not claim final closure; final closure belongs to validator full evidence
+    - leave final full closure to validator unless the task changes build/runtime/global wiring and early full validation is needed to proceed
+checklist:
+  when: "Running any build, test or verification command; choosing quick, targeted or full verification evidence."
+  backend:
+    - "Choose the cheapest verification profile that proves the current risk."
+    - "Quick profile (feedback while implementing; incomplete or recent edits; syntax, type errors, generated sources, immediate compile risk): backend compile/test-compile or one directly impacted unit test class; frontend typecheck or one directly impacted Vitest file; avoid full clean verify and e2e/browser suites by default."
+    - "Targeted profile (validating a fix_attempt, a defect-report required_revalidation list, or a one-feature/endpoint/repository/component/contract slice): run the original failing command or closest reproducible equivalent, tests mapped to affected REQ/AC/TEST IDs, and directly impacted contract/security/persistence/wiring checks."
+    - "Targeted examples: backend `mvn test` with `-Dtest` for impacted classes when supported, compile/testCompile when generated sources, signatures or wiring changed; frontend npm/pnpm typecheck plus impacted Vitest/MSW/component tests, build only when routing, bundling, env or public app integration changed."
+    - "Run the quick profile during implementation."
+    - "Run the targeted profile for changed behavior and required task-pack evidence."
+    - "Never claim final closure; final closure belongs to validator full evidence."
+    - "Leave the full profile to validator unless the task changes build/runtime/global wiring and early full validation is needed to proceed."
+    - "Never pipe build/test commands through filters unless pipefail or an equivalent preserves the real exit code."
+    - "For passing commands, record command, exit code and short summary only."
+    - "For failing commands, include the smallest useful excerpt: failing test name, assertion/error, file path and first actionable stack frame."
+    - "Never paste full Maven/npm logs into reports or prompts."
+    - "Prefer rerunning a targeted failing test over repeatedly running a full suite while diagnosing."
+  frontend:
+    - "Choose the cheapest verification profile that proves the current risk."
+    - "Quick profile (feedback while implementing; incomplete or recent edits; syntax, type errors, generated sources, immediate compile risk): backend compile/test-compile or one directly impacted unit test class; frontend typecheck or one directly impacted Vitest file; avoid full clean verify and e2e/browser suites by default."
+    - "Targeted profile (validating a fix_attempt, a defect-report required_revalidation list, or a one-feature/endpoint/repository/component/contract slice): run the original failing command or closest reproducible equivalent, tests mapped to affected REQ/AC/TEST IDs, and directly impacted contract/security/persistence/wiring checks."
+    - "Targeted examples: backend `mvn test` with `-Dtest` for impacted classes when supported, compile/testCompile when generated sources, signatures or wiring changed; frontend npm/pnpm typecheck plus impacted Vitest/MSW/component tests, build only when routing, bundling, env or public app integration changed."
+    - "Run the quick profile during implementation."
+    - "Run the targeted profile for changed behavior and required task-pack evidence."
+    - "Never claim final closure; final closure belongs to validator full evidence."
+    - "Leave the full profile to validator unless the task changes build/runtime/global wiring and early full validation is needed to proceed."
+    - "Never pipe build/test commands through filters unless pipefail or an equivalent preserves the real exit code."
+    - "For passing commands, record command, exit code and short summary only."
+    - "For failing commands, include the smallest useful excerpt: failing test name, assertion/error, file path and first actionable stack frame."
+    - "Never paste full Maven/npm logs into reports or prompts."
+    - "Prefer rerunning a targeted failing test over repeatedly running a full suite while diagnosing."
+  validator:
+    - "Choose the cheapest verification profile that proves the current risk."
+    - "Quick profile (feedback while implementing; incomplete or recent edits; syntax, type errors, generated sources, immediate compile risk): backend compile/test-compile or one directly impacted unit test class; frontend typecheck or one directly impacted Vitest file; avoid full clean verify and e2e/browser suites by default."
+    - "Targeted profile (validating a fix_attempt, a defect-report required_revalidation list, or a one-feature/endpoint/repository/component/contract slice): run the original failing command or closest reproducible equivalent, tests mapped to affected REQ/AC/TEST IDs, and directly impacted contract/security/persistence/wiring checks."
+    - "Targeted examples: backend `mvn test` with `-Dtest` for impacted classes when supported, compile/testCompile when generated sources, signatures or wiring changed; frontend npm/pnpm typecheck plus impacted Vitest/MSW/component tests, build only when routing, bundling, env or public app integration changed."
+    - "Full profile (final closure: closing with PASSED/PASSED_WITH_WARNINGS; initial validation with no active defect and no recent full validation of the current state; changes to runtime wiring, security, datasource, OpenAPI generation, global config, package/build config or cross-feature contracts; targeted revalidation passed after fix before closing): repository-defined full validation such as `mvn verify` or the frontend typecheck/test/build sequence."
+    - "Never write validation-report.md with PASSED/PASSED_WITH_WARNINGS, or defect-report.resolved.md, unless full-profile evidence is current for the same source state (same generated code, tests, contracts and build files being closed)."
+    - "If full evidence is missing, stale or from before a fix: keep validation FAILED, BLOCKED or NEEDS_REVIEW."
+    - "Never mark a requirement complete when its implementation has TODO-only branches, placeholder tests, static success assertions, no-op callbacks or comments describing intended behavior without executing it; bind a remaining stub to a documented out-of-scope gap or fail the owning requirement."
+    - "Direct validation: run the full profile before writing validation-report.md PASSED unless a current full validation for the same source state already exists."
+    - "After a fix: start with the targeted profile from defect-report.required_revalidation and fix_attempt.required_revalidation."
+    - "After a fix: if targeted fails, keep defect-report.md active and never run the full profile just to confirm failure; if targeted passes and the submodule is closing, run the full profile once before writing defect-report.resolved.md."
+    - "Never enter the fix loop for scope violations, specification defects, missing external decisions or environment blockers."
+    - "Never pipe build/test commands through filters unless pipefail or an equivalent preserves the real exit code."
+    - "For passing commands, record command, exit code and short summary only."
+    - "For failing commands, include the smallest useful excerpt: failing test name, assertion/error, file path and first actionable stack frame."
+    - "Never paste full Maven/npm logs into reports or prompts."
+    - "Prefer rerunning a targeted failing test over repeatedly running a full suite while diagnosing."
+  fix:
+    - "Limit work to the reported defect, the corrected files and direct dependencies proven by CodeGraph/build/test impact."
+    - "Never perform opportunistic refactors, formatting sweeps, unrelated cleanup or broad test rewrites."
+    - "Reproduce the original defect with the cheapest command that proves it."
+    - "After changes, run the quick profile first (compile/test-compile or typecheck, one impacted test)."
+    - "Run the targeted profile only for required_revalidation and the corrected behavior (original failing command, tests mapped to affected REQ/AC/TEST IDs, directly impacted contract/security/persistence/wiring checks)."
+    - "Never run the full profile unless the defect itself is build-wide/global or targeted evidence cannot prove the risk."
+    - "Never pipe build/test commands through filters unless pipefail or an equivalent preserves the real exit code."
+    - "For passing commands, record command, exit code and short summary only."
+    - "For failing commands, include the smallest useful excerpt: failing test name, assertion/error, file path and first actionable stack frame."
+    - "Never paste full Maven/npm logs into reports or prompts."
+    - "Prefer rerunning a targeted failing test over repeatedly running a full suite while diagnosing."

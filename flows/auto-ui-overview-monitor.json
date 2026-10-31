@@ -1,0 +1,27 @@
+{
+  "name": "auto:overview-monitor",
+  "kind": "ui",
+  "description": "Landing Overview: watch the progress ring, run status, module/submodule selection and set the auto-refresh interval.",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "/"
+    },
+    {
+      "action": "wait",
+      "ms": 1200
+    },
+    {
+      "action": "select",
+      "selector": "#refreshEvery",
+      "value": "5"
+    },
+    {
+      "action": "wait",
+      "ms": 800
+    },
+    {
+      "action": "snapshot"
+    }
+  ]
+}

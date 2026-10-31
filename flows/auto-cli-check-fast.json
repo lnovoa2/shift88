@@ -1,0 +1,19 @@
+{
+  "name": "cli:check-fast",
+  "kind": "cli",
+  "description": "Fast local preflight validation of tooling, runtime/config and layout, without running pytest.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "make check-fast",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Read-only. The dashboard exposes the same diagnostics through GET /api/doctor.",
+      "realCommand": "make check-fast"
+    },
+    {
+      "action": "goto",
+      "url": "#/overview"
+    }
+  ]
+}

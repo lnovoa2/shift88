@@ -1,0 +1,177 @@
+version: 1.0
+name: ddl-gap-evidence-policy
+title: DDL Gap Evidence Policy
+description: >
+  Prevents agents from declaring missing database schema evidence without a
+  reproducible negative search across the configured schema inputs.
+
+principle: >
+  A missing-DDL gap is a conclusion, not an assumption. It requires explicit
+  negative evidence showing which objects were searched, where, with which
+  normalized variants, and what was found instead.
+
+applies_to:
+  - analyst
+  - backend
+  - validator
+  - fix
+
+object_discovery:
+  sources:
+    - legacy_code
+    - legacy_sql
+    - input_documentation
+    - generated_code_references
+  object_types:
+    - table
+    - column
+    - sequence
+    - view
+    - synonym
+    - index
+    - constraint
+    - stored_procedure
+    - package
+
+mandatory_search_scope:
+  - input/db/**
+  - classified direct_sql_script artifacts under input/db
+  - classified migration_artifact artifacts under input/db
+  - classified embedded_sql_source artifacts under input/db as derived evidence
+  - classified database_binary artifacts under input/db when extractor/driver support exists
+  - input/code/**/*.sql
+  - input/code/**/src/**/*.sql
+  - SQL embedded in directly relevant legacy source snippets
+
+normalization_requirements:
+  - exact_name
+  - upper_case
+  - lower_case
+  - quoted_identifier
+  - schema_prefixed_identifier
+  - unqualified_identifier
+  - column_name_when_table_is_unknown
+
+ddl_first_rule: >
+  Run `python3 scripts/db_evidence.py .` before deciding DDL authority. When
+  input/db contains classified direct_sql_script or migration_artifact evidence,
+  it is the physical schema source of truth for table, column, sequence, synonym,
+  key, type, length, precision and nullability decisions within its detected
+  dialect. Embedded SQL, ORM mappings and documentation may prove runtime usage
+  and business behavior, but they must not create or change physical schema facts
+  that contradict classified direct schema evidence.
+
+legacy_vs_ddl_conflict_rule: >
+  If legacy code references a table, column, sequence or type that is absent from
+  input/db, or uses it with semantics that contradict the extracted DDL, the agent
+  must record a NEEDS_REVIEW/BLOCKED database conflict with evidence. It must not
+  invent a JPA column, Flyway migration, seed column, surrogate ID, sequence or
+  type to reconcile the conflict silently.
+
+derived_attribute_rule: >
+  When a legacy object/model has an attribute that is not present as a physical
+  column in input/db, the agent must search for its origin before dropping it or
+  mapping it to null. Valid origins include another DDL-backed table/view/synonym,
+  a join projection, a CASE/DECODE expression, a status-derived value, a stored
+  function/package result, or a DTO/report-only calculation. If a derived origin
+  is found, implement it outside the entity column mapping and cite the evidence.
+  If no origin is found, record a NEEDS_REVIEW gap and do not persist the field.
+
+creation_script_rule: >
+  Production schema creation scripts and baseline Flyway migrations must be
+  generated only from classified direct schema evidence, reviewed migration
+  artifacts, or reviewed extraction from database_binary artifacts under input/db.
+  Legacy SQL scripts and embedded SQL sources may be used only to confirm that
+  extracted DDL already includes an evolution, to create a reviewable
+  derived-schema artifact, or to raise a gap when direct schema evidence is
+  incomplete.
+
+jpa_pre_migration_runtime_rule: >
+  If extractable database evidence exists but no usable real database connection
+  is detected, the backend generation must configure an embedded H2 runtime for
+  pre-migration JPA/schema generation. If a usable real database connection is
+  detected, use it only after reporting the selected connection source.
+
+missing_gap_required_evidence:
+  - object_name
+  - object_type
+  - source_refs_that_reference_the_object
+  - searched_roots
+  - searched_patterns_or_normalized_variants
+  - commands_or_tool_queries_used
+  - result_summary
+  - confidence
+
+found_in_other_schema_rule: >
+  If an object is found under a different schema, the agent must not declare DDL
+  missing. It must record the exact schema and classify the issue as schema or
+  datasource alignment, with confidence based on the available evidence.
+
+critical_gap_gate: >
+  CRITICAL or HIGH database gaps must be revalidated by the implementing or
+  validating agent before they are accepted as blockers, mocked behavior, or
+  implementation constraints. If the revalidation finds evidence that contradicts
+  the gap, route the issue as specification_defect to analyst instead of
+  implementing from the false gap.
+
+forbidden:
+  - declaring DDL missing because documentation omits a table
+  - declaring DDL missing after searching only one schema when input/db contains others
+  - declaring DDL missing without recording the searched patterns
+  - using mocks or blocked tests to hide an unverified DDL gap
+  - treating quoted or schema-prefixed object names as different objects without normalization
+
+required_task_pack_section: Database Evidence And Gap Search
+
+required_task_pack_fields:
+  - database_evidence_classification
+  - referenced_objects
+  - ddl_found
+  - ddl_not_found
+  - negative_search_evidence
+  - schema_or_datasource_mismatches
+  - remaining_database_gaps
+checklist:
+  when: "A task pack, implementation or report declares, relies on or revalidates a missing-DDL or database schema gap."
+  analyst:
+    - "Run `python3 scripts/db_evidence.py .` before deciding DDL authority."
+    - "Treat classified direct_sql_script or migration_artifact evidence as the physical source of truth for table, column, sequence, synonym, key, type, length, precision and nullability within its dialect."
+    - "Use embedded SQL, ORM mappings and documentation only to prove runtime usage and business behavior; never let them create or change physical schema facts that contradict classified direct schema evidence."
+    - "Discover referenced objects (table, column, sequence, view, synonym, index, constraint, stored_procedure, package) from legacy code, legacy SQL, input documentation and generated code references."
+    - "Before declaring DDL missing, search input/db/**, classified direct_sql_script, migration_artifact, embedded_sql_source (derived) and database_binary (when extractor/driver exists) artifacts, input/code/**/*.sql, input/code/**/src/**/*.sql and SQL in directly relevant legacy snippets."
+    - "Search with normalized variants: exact name, upper case, lower case, quoted identifier, schema-prefixed identifier, unqualified identifier, and column name when the table is unknown."
+    - "Record each missing object with object_name, object_type, source_refs_that_reference_the_object, searched_roots, searched_patterns_or_normalized_variants, commands_or_tool_queries_used, result_summary and confidence."
+    - "If the object exists under another schema: record the exact schema and classify it as schema or datasource alignment with evidence-based confidence; never declare DDL missing."
+    - "If legacy code references a table, column, sequence or type absent from input/db, or contradicts extracted DDL semantics: record a NEEDS_REVIEW/BLOCKED database conflict with evidence."
+    - "Never invent a JPA column, Flyway migration, seed column, surrogate ID, sequence or type to reconcile a legacy-versus-DDL conflict silently."
+    - "For a legacy attribute without a physical column, search its origin (DDL-backed table/view/synonym, join projection, CASE/DECODE, status-derived value, stored function/package result, DTO/report-only calculation) before dropping it or mapping it to null."
+    - "If a derived origin is found: plan it outside the entity column mapping and cite the evidence. If none is found: record a NEEDS_REVIEW gap and do not persist the field."
+    - "Plan production schema creation scripts and baseline Flyway migrations only from classified direct schema evidence, reviewed migration artifacts or reviewed database_binary extraction under input/db."
+    - "Use legacy SQL scripts and embedded SQL only to confirm an evolution already in extracted DDL, to create a reviewable derived-schema artifact, or to raise a gap when direct schema evidence is incomplete."
+    - "Never declare DDL missing because documentation omits a table, after searching only one schema when input/db contains others, or without recording the searched patterns."
+    - "Never treat quoted or schema-prefixed object names as different objects without normalization."
+    - "Add task pack section `Database Evidence And Gap Search` with fields: database_evidence_classification, referenced_objects, ddl_found, ddl_not_found, negative_search_evidence, schema_or_datasource_mismatches, remaining_database_gaps."
+  backend:
+    - "Run `python3 scripts/db_evidence.py .` before deciding DDL authority; classified direct schema evidence is the physical source of truth for table, column, sequence, synonym, key, type, length, precision and nullability within its dialect."
+    - "Never let embedded SQL, ORM mappings or documentation create or change physical schema facts that contradict classified direct schema evidence."
+    - "Revalidate every CRITICAL or HIGH database gap before accepting it as a blocker, mocked behavior or implementation constraint; if evidence contradicts the gap, route specification_defect to analyst instead of implementing from the false gap."
+    - "If legacy code contradicts input/db: record a NEEDS_REVIEW/BLOCKED database conflict; never invent a JPA column, Flyway migration, seed column, surrogate ID, sequence or type to reconcile it."
+    - "Implement derived attributes outside the entity column mapping and cite the origin evidence; if no origin exists, record a NEEDS_REVIEW gap and do not persist the field."
+    - "Generate production schema creation scripts and baseline Flyway migrations only from classified direct schema evidence, reviewed migration artifacts or reviewed database_binary extraction under input/db."
+    - "If extractable database evidence exists but no usable real database connection is detected: configure an embedded H2 runtime for pre-migration JPA/schema generation."
+    - "If a usable real database connection is detected: use it only after reporting the selected connection source."
+    - "Never use mocks or blocked tests to hide an unverified DDL gap."
+  validator:
+    - "Revalidate every CRITICAL or HIGH database gap before accepting it as a blocker, mocked behavior or implementation constraint; route contradicted gaps to analyst as specification_defect."
+    - "Report missing-DDL claims lacking object_name, object_type, source refs, searched roots, normalized variants searched, commands or tool queries, result summary or confidence."
+    - "Report DDL declared missing because documentation omits a table, after searching only one schema, or with quoted/schema-prefixed names treated as different objects."
+    - "Report objects found under another schema but declared missing instead of classified as schema or datasource alignment."
+    - "Report invented JPA columns, Flyway migrations, seed columns, surrogate IDs, sequences or types that contradict classified input/db evidence."
+    - "Report derived attributes mapped as entity columns, or dropped/nulled without an origin search and NEEDS_REVIEW gap."
+    - "Report production schema scripts or baseline Flyway migrations not generated from classified direct schema evidence, reviewed migration artifacts or reviewed database_binary extraction."
+    - "Report mocks or blocked tests that hide an unverified DDL gap."
+  fix:
+    - "Revalidate the CRITICAL/HIGH database gap before fixing; if evidence contradicts it, route specification_defect to analyst instead of implementing from the false gap."
+    - "Never invent JPA columns, Flyway migrations, seed columns, surrogate IDs, sequences or types to reconcile legacy-versus-DDL conflicts; record NEEDS_REVIEW/BLOCKED with evidence."
+    - "Implement derived attributes outside entity column mappings with cited origin evidence; if no origin exists, do not persist the field."
+    - "Never use mocks or blocked tests to hide an unverified DDL gap."

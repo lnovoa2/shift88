@@ -1,0 +1,73 @@
+version: 1.0
+id: java-spring-capabilities
+title: Java Spring + React Target Stack Capability Model
+status: ACTIVE
+purpose: 'Declare reusable Java/Spring Boot + React capabilities the analyst detects
+  in source evidence and that drive skill selection during generation. The selected
+  stack id is not enough: these capabilities decide which stack-specific policies
+  are active for each UM.'
+feature_classification:
+  values:
+  - BACKEND_DOMAIN_LOGIC
+  - REST_API_OR_SECURITY_BOUNDARY
+  - RELATIONAL_PERSISTENCE
+  - EXTERNAL_SERVICE_ACL
+  - FRONTEND_API_CONSUMPTION
+  - DB_MIGRATION_DEFERRED
+capabilities:
+  backend_domain_logic:
+    default_active: true
+    description: Spring Boot backend domain/application logic in the global hexagonal
+      structure.
+    skills:
+    - orchestration/target-stacks/java-spring/skills/backend-global-hexagonal-policy.yaml
+  message_catalog:
+    default_active: true
+    description: Centralized technical messages, exceptions and error response text.
+    skills:
+    - orchestration/target-stacks/java-spring/skills/message-catalog-policy.yaml
+  relational_persistence:
+    default_active: true
+    description: JPA entities, repositories, per-schema data libraries, mappings,
+      queries and persistence adapters.
+    skills:
+    - orchestration/target-stacks/java-spring/skills/jpa-persistence-policy.yaml
+    - orchestration/target-stacks/java-spring/skills/schema-data-library-policy.yaml
+  rest_api_security:
+    default_active: true
+    description: REST/OpenAPI contracts, controllers, authentication and authorization
+      boundaries.
+    skills:
+    - orchestration/target-stacks/java-spring/skills/api-first-security-policy.yaml
+  web_security:
+    default_active: false
+    description: Java Spring Boot security, data access, Actuator, CORS, error handling,
+      authentication or logging.
+    skills:
+    - orchestration/skills/owasp-security-baseline.yaml
+    - orchestration/target-stacks/java-spring/skills/owasp-web-security-policy.yaml
+  external_service_acl:
+    default_active: true
+    description: SOAP/WSDL/XSD/Axis/JAX-WS or external service adapter/client boundaries.
+    skills:
+    - orchestration/target-stacks/java-spring/skills/external-service-acl-policy.yaml
+  frontend_api_client:
+    default_active: true
+    description: React/TypeScript API clients, DTOs, route wiring and frontend contract
+      consumption.
+    skills:
+    - orchestration/target-stacks/java-spring/skills/frontend-api-client-policy.yaml
+  oracle_seed_data:
+    default_active: true
+    description: Oracle seed data handling and final DBA migration phase proposals/gaps.
+    skills:
+    - orchestration/target-stacks/java-spring/skills/oracle-seed-data-policy.yaml
+  java_react_conventions_policy:
+    default_active: false
+    description: Stack is java_react with target directory java-spring AND the task
+      pack assigns work that adds or changes a backend capability subpackage, a persistence
+      adapter, a JPA entity or base repository in a per-schema data library, a React
+      feature folder consuming an approved OpenAPI contract, or a new feature entry
+      in the target README.
+    skills:
+    - orchestration/target-stacks/java-spring/skills/java-react-conventions-policy.yaml

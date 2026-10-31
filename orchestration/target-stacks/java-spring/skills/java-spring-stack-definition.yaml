@@ -1,0 +1,441 @@
+version: 1.0
+id: java-spring-stack-definition
+title: React + Java Stack Definition
+status: ACTIVE
+scope: TARGET-SPECIFIC
+stack: java_react
+purpose: Centralize the concrete React + Java target definition. The stack manifest only selects baseline skills; this skill
+  owns stack facts such as language, versions, output roots, architecture, validators and agent directives.
+target_stack_definition:
+  stack:
+    id: java_react
+    version: 1
+    name: React + Java
+    status: ACTIVE
+    description: 'Java/Spring Boot hexagonal backend with a React/TypeScript frontend. This is the reference stack that validates
+      the multi-target architecture.
+
+      '
+  language:
+    id: java
+  architecture:
+    summary: 'Backend: one global hexagonal structure (domain / application / port / infrastructure) with capability subpackages;
+      centralized persistence adapters, JPA entities and base repositories in per-schema data libraries. Frontend: React feature folders consuming approved OpenAPI contracts.
+
+      '
+  validators:
+  - id: data-libraries-build
+    kind: build
+    command: mvn -B install
+    working_dir: output/generated/data-libraries
+    applies_when: file_exists:output/generated/data-libraries/pom.xml
+    gate: required-when-data-libraries-output-exists
+  - id: backend-build
+    kind: build
+    pre_command: mvn -B spotless:apply
+    command: mvn -B verify
+    working_dir: output/generated/backend
+    applies_when: file_exists:output/generated/backend/pom.xml
+    gate: required
+  - id: frontend-build
+    kind: build
+    command: npm run build
+    working_dir: output/generated/frontend
+    applies_when: file_exists:output/generated/frontend/package.json
+    gate: required
+  generation:
+    output_path: output/generated
+  deployment_platforms:
+    cloud:
+      summary: Cloud deployment. Selected with project.config.json target_stack.deployment = cloud.
+      agent_directives:
+        analyst: '## Deployment Platform: Cloud
+
+
+          - Plan the submodule so it runs on managed cloud services: externalized configuration, no local-disk state, stateless
+          instances.
+
+          - Name any cloud service the submodule needs (storage, queues, secrets, database) as an explicit port in the task pack.
+
+          '
+        backend: '## Deployment Platform: Cloud
+
+
+          - Read configuration and secrets from environment variables or a secrets manager; never hardcode endpoints or credentials.
+
+          - Keep the application stateless and 12-factor; expose a health endpoint for load balancer checks and log to stdout.
+
+          - Access cloud services only through outbound ports with infrastructure adapters; keep domain code free of cloud SDK types.
+
+          '
+        frontend: '## Deployment Platform: Cloud
+
+
+          - Produce a static build that can be served from object storage behind a CDN; take the API base URL from runtime
+          configuration, never from a hardcoded host.
+
+          '
+        validator: '## Deployment Platform: Cloud
+
+
+          - Fail when code hardcodes hosts, credentials or regions, depends on local disk state, or lacks a health endpoint.
+
+          '
+        fix: '## Deployment Platform: Cloud
+
+
+          - Keep fixes compatible with cloud deployment: no hardcoded hosts or credentials, no local-disk state.
+
+          '
+  agent_directives:
+    analyst: '## Skill Selection Principles (Java / Spring Boot + React)
+
+
+      - Include backend architecture and persistence skills only for backend Java, Spring, DataSource, JPA, repository, SQL
+      or DB-backed behavior.
+
+      - Include `orchestration/target-stacks/java-spring/skills/message-catalog-policy.yaml` only for backend scope that creates
+      or modifies centralizable logs, exceptions or technical error responses.
+
+      - Include API/security only for REST/OpenAPI/controllers/auth/authorization/public contract scope.
+
+      - Include Oracle seed data only for DML, seed SQL, Flyway locations or `db/dev`/`db/migration` scope.
+
+      - Include external ACL only for SOAP/WSDL/XSD/Axis/JAX-WS/external client scope.
+
+      - Include frontend API client and screen/layout skills only for frontend assigned scope that touches API calls, routes,
+      screens or UI components.
+
+
+      ## Assignment Vocabulary
+
+
+      - `backend`: logic, persistence, REST APIs, services, configuration.
+
+      - `frontend`: React screens, components, hooks, routes, forms.
+      - Never defer reusable component or component-library scope (UI/API gap) because REST endpoints, controllers or an API contract are missing; assign `frontend`, or `both` when backing services are needed.
+
+
+      ## Database/Flyway Policy
+
+
+      Do not plan production Flyway migrations or `src/main/resources/db/migration/V*.sql` as normal submodule deliverables.
+      Flyway is produced manually at the final DBA consolidation phase.
+
+
+      If missing DDL, schema change or seed data is discovered, record `SchemaChangeProposal` or a gap with evidence and owner.
+      Do not request executable migrations during incremental submodule implementation.
+
+
+      If the submodule is purely DDL, seed data, Flyway, Liquibase or SQL scripts, set `deferred_final_db_migration_phase:
+      true` and keep mandatory executable scope empty unless independent Java changes are strictly required.
+
+
+      ## External Service ACL
+
+
+      For WSDL/SOAP/XSD/Axis/JAX-WS or external machine-to-machine contracts, apply `orchestration/target-stacks/java-spring/skills/external-service-acl-policy.yaml`:
+      isolate protocol artifacts in a compileable Maven/JAR ACL project under `integration_clients.output_path`, keep the
+      main backend protocol-agnostic, include exact backend `pom.xml` dependency changes when needed, record missing WSDL/XSD/schema
+      artifacts as gaps, and do not require automated E2E tests against real SOAP endpoints. If frontend consumption is required,
+      define target-native backend REST/OpenAPI endpoints and backend Maven dependency/use-case wiring to the ACL JAR.
+
+
+      ## Schema Data Libraries
+
+
+      For any application or library profile reading or writing relational database objects, apply `orchestration/target-stacks/java-spring/skills/schema-data-library-policy.yaml`:
+      per schema used, reuse the data library a dependency already brings transitively, else an `input/libs` data library
+      by exact Maven coordinates (a schema with DDL in input/db always has its stack pre-migration library
+      `input/libs/<schema-key>-data`), else plan a generated Maven/JAR data library under `output/generated/data-libraries/<schema-key>`.
+      Plan entities and base repositories only in the data library, queries and repository extensions in the consumer,
+      the consumer `pom.xml` compile-scope dependency and the `Schema Data Libraries` task pack section.
+
+
+      ## Tests
+
+
+      `@DataJpaTest` may be mandatory by default for real JPA repository/query/mapping/converter/specification/persistence-adapter
+      changes.
+
+
+      Do not mark these mandatory by default: `@SpringBootTest`, synthetic seed data fixtures, Testcontainers or a real
+      local DB, E2E/browser, visual regression, snapshots, render-only tests, MSW per component. They need explicit
+      risk-based justification.
+
+
+      ## Local Embedded Database (tests and local run)
+
+
+      Every backend, library or data library with database access: tests and local runs never need a real database. Plan
+      profile `local` on the test classpath only: H2 in Oracle mode; schema from Flyway `classpath:db/local` scripts derived
+      from `input/db` DDL when that evidence exists, else Hibernate `create-drop` from the entities. Plan profile `oracle`:
+      real database from externalized configuration, `ddl-auto=validate`, Flyway disabled (the DBA owns the schema).
+      `db/local` scripts are test resources, never production migrations; `src/main/resources/db/migration` stays in the
+      final DBA phase.
+
+
+      Validation commands must use `working_dir` and `command`. For backend use `working_dir: output/generated/backend` and
+      `mvn -B ...`; do not use `mvn -pl output/generated/backend` unless a root Maven aggregator exists. For frontend use
+      `working_dir: output/generated/frontend` and real package scripts.
+
+      '
+    backend: '## Target Project Config (Java / Spring Boot)
+
+
+      `project.config.json` overrides task-pack values for backend group/artifact/root package/Spring Boot version/Java version/output
+      path and application class.
+
+
+      ## Default Skills Fallback
+
+
+      If the task pack lacks `applicable_skills`, use only this fallback set initially:
+
+      - `orchestration/skills/project-materialization-policy.yaml`
+
+      - `orchestration/target-stacks/java-spring/skills/backend-global-hexagonal-policy.yaml`
+
+      - `orchestration/skills/verification-execution-policy.yaml`
+
+
+      ## Deferred DB Migration
+
+
+      If `scope_manifest.deferred_final_db_migration_phase: true`, do not generate Flyway/DDL/seed SQL or synthetic in-memory
+      DB fixtures. Implement only exact independent Java backend files listed in `Scope Manifest`; if none exist, exit without
+      changes and report DB migration deferral.
+
+
+      ## Local Embedded Database (tests and local run)
+
+
+      H2 (Spring Boot-managed) in test scope only; Flyway through `spring-boot-starter-flyway` only when `db/local` scripts
+      exist. `src/test/resources/application-local.yml`:
+      `jdbc:h2:mem:<artifact>;MODE=Oracle;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1`. If `input/db` has DDL for the
+      schemas used: copy it to `src/test/resources/db/local/V<n>__<schema>.sql`, drop Oracle-only storage, tablespace and
+      PL/SQL clauses (record each adaptation), and set Flyway `locations: classpath:db/local` with `ddl-auto: none`.
+      Otherwise disable Flyway and use `ddl-auto: create-drop`.
+
+
+      Persistence tests (`@DataJpaTest`, JDBC adapters) and any `@SpringBootTest` use `@ActiveProfiles("local")`; `mvn -B
+      verify` never needs a reachable database. Applications: add `src/test/java/<package>/Local<MainClass>.java` calling
+      `SpringApplication.from(<MainClass>::main).withAdditionalProfiles("local").run(args)` so `mvn spring-boot:test-run`
+      starts without a database; document it in the README.
+
+
+      `src/main/resources/application-oracle.yml`: datasource URL, user and password from environment or secret references,
+      `spring.jpa.hibernate.ddl-auto: validate`, `spring.flyway.enabled: false`; never hardcode connection values. Data
+      libraries: no DataSource in main sources; repository tests use a test-only `@SpringBootConfiguration` with the same
+      `local` profile.
+
+
+      ## Verification Commands
+
+
+      For backend commands use `working_dir: output/generated/backend`; do not use `mvn -pl output/generated/backend` unless
+      a root aggregator exists.
+
+
+      ## Maven Always Online
+
+
+      Never run Maven with `-o`/`--offline`. Run `mvn -B spotless:apply` before `mvn -B verify`.
+
+
+      ## Lombok In Entities
+
+
+      All JPA entity classes must use Lombok annotations. Use `@Data` (or `@Getter` + `@Setter`), `@NoArgsConstructor` on
+      every `@Entity`. Use `@Data`, `@NoArgsConstructor`, `@EqualsAndHashCode` on `@Embeddable` PK classes. Do not write manual
+      getters, setters, equals or hashCode when Lombok covers them.
+
+
+      ## Schema Data Libraries
+
+
+      Apply `orchestration/target-stacks/java-spring/skills/schema-data-library-policy.yaml` to every application or library accessing relational database objects:
+      JPA entities and base repositories (`JpaRepository<Entity, Id>`, no custom queries) only in the schema data library;
+      reuse a transitive or `input/libs` data library instead of generating one; declare each directly used data library
+      in the consumer `pom.xml` with compile scope; implement queries as consumer interfaces extending the library repository;
+      run `mvn -B install` in `output/generated/data-libraries` before building the consumer.
+
+      '
+    frontend: '## Target Project Config (React / TypeScript)
+
+
+      Read the real `package.json`, lockfile and build/test configuration from `output/generated/frontend`.
+
+
+      ## Default Skills Fallback
+
+
+      If the task pack lacks `applicable_skills`, use only this fallback set initially:
+
+      - `orchestration/skills/project-materialization-policy.yaml`
+
+      - `orchestration/target-stacks/java-spring/skills/frontend-api-client-policy.yaml`
+
+      - `orchestration/skills/verification-execution-policy.yaml`
+
+
+      ## Scope Boundaries
+
+
+      Do not touch backend Java, Maven, Flyway or database files. Do not invent final backend behavior for missing endpoints.
+      Consume approved OpenAPI or allowed deferred/provisional contracts only.
+      Reusable components and shared component libraries never wait for REST endpoints, controllers or an OpenAPI contract: implement them with typed props or app-supplied async data-access functions; the consuming application owns endpoints and wiring; only feature API modules and hooks depend on an API contract.
+
+
+      ## Legacy UI Components
+
+
+      Build migrated legacy UI component sources (custom tags, server-side widget renderers) as typed reusable components
+      in `src/shared/components` or the component library the task pack names: legacy attributes with behavior become typed
+      props; data and actions arrive via props or app-supplied async data-access functions; never HTTP calls inside them.
+      Controlled inputs pair `value` with `onChange` (else `defaultValue` or `readOnly`); reusable components never
+      mutate global document state (title, body) unless that is their stated purpose. List keys are stable ids (row key
+      prop, field, id), never the array index; reusable components never write to the console and never ship a component
+      that renders nothing unless its parent consumes it. A shared component library published as an npm package
+      declares ESM entry, `types`, `exports`, `files`, React as peerDependency only, `build` and `test` scripts,
+      ships its stylesheet as an exported file, emits Node-loadable ESM (relative imports with explicit `.js` extensions), documents every exported component in its README and never
+      reads bundler or runtime env (`import.meta`, `process.env`); apps pass configuration through props or a provider.
+
+
+      ## Contracts And Tests
+
+
+      Activate `orchestration/target-stacks/java-spring/skills/frontend-api-client-policy.yaml` when scope includes API clients,
+      DTOs, MSW handlers, route-to-endpoint wiring or frontend consumption of backend contracts. Do not generate snapshots,
+      render-only tests, tests per component, visual regression or E2E/browser tests by default. Use real scripts from `output/generated/frontend/package.json`
+      with `working_dir: output/generated/frontend`.
+
+      '
+    validator: "## Policy Checks (Java / Spring Boot + React)\n\nApply API-first security, external service ACL, JPA policy\
+      \ and DB/Flyway policy.\nApply `orchestration/target-stacks/java-spring/skills/message-catalog-policy.yaml` only when\
+      \ selected in `applicable_skills` or when backend scope clearly contains centralizable technical messages. Fail missing/misplaced\
+      \ catalog (default `TechnicalMessages.java` in `infrastructure.messages`), vague catalog classes such as `Messages` or `MessagesGeneral`, or hardcoded literals only for messages covered\
+      \ by that policy.\nFail if DataSource, Hibernate JPA or Spring Data JPA auto-configuration is excluded to hide wiring\
+      \ failures, or if custom EntityManagerFactory wiring leaves Spring Data repositories bound to a missing/default factory.\
+      \ Flyway exclusion remains allowed under the manual final migration policy.\n\nIf `deferred_final_db_migration_phase:\
+      \ true`, validate that no unauthorized Flyway/DDL/seed SQL was generated and that DBA proposals/gaps are recorded.\n\nLocal embedded database: fail tests or `mvn -B verify` that need a reachable external\
+      \ database; fail H2 outside test scope, `ddl-auto` create, create-drop or update outside profile `local`, `db/local`\
+      \ scripts under `src/main/resources`, or hardcoded connection values in `application-oracle.yml`. Allow a test-only\
+      \ `@SpringBootConfiguration` and H2 in the `src/test` of a data library; do not fail missing `db/local` scripts when\
+      \ `input/db` has no DDL.\n\
+      \nSchema data libraries: apply `orchestration/target-stacks/java-spring/skills/schema-data-library-policy.yaml`. Fail entities or base repositories for a schema\
+      \ in the consumer source tree, a data library regenerated when it already arrives transitively, a data library dependency\
+      \ with provided/optional scope, or services, adapters, custom queries, DataSource beans, `@EnableJpaRepositories`\
+      \ or `@EntityScan` inside a data library.\n\nFor SOAP/WSDL/XSD/Axis/JAX-WS contracts, fail protocol leakage into main backend domain/application code and exact\
+      \ SOAP parity claims without complete WSDL/XSD evidence. Do not fail solely for missing artifacts recorded as `NEEDS_REVIEW`\
+      \ gaps. For frontend-backed flows, fail missing OpenAPI coverage, frontend SOAP exposure, or backend REST/application\
+      \ code importing generated SOAP types.\n\n## Oracle Seed And Security Checks (run these commands)\n\nApply `orchestration/target-stacks/java-spring/skills/oracle-seed-data-policy.yaml`\
+      \ and `orchestration/target-stacks/java-spring/skills/frontend-api-client-policy.yaml`.\n\n```bash\n# 1. hasRole/hasAnyRole\
+      \ misuse \u2192 403 for all authenticated users\ngrep -rn \"hasRole\\|hasAnyRole\" output/generated/backend/src/main/java\
+      \ --include=\"*.java\"\n\n# 2. Raw fetch in API modules \u2192 silent 401 (missing Authorization header)\ngrep -rn \"\
+      await fetch\\b\\|= fetch(\" output/generated/frontend/src/features output/generated/frontend/src/api \\\n  --include=\"\
+      *.ts\" --include=\"*.tsx\" | grep -v \"__tests__\\|\\.test\\.\\|msw\\|httpClient\\|DevAutoLogin\"\n\n# 3. SQL*Plus directives\
+      \ in Flyway scripts \u2192 ORA-00900 or ignored\ngrep -rn \"^SET DEFINE\\|^SPOOL\\|^WHENEVER SQLERROR\\|^CONNECT \"\
+      \ \\\n  output/generated/backend/src/main/resources/db\n\n# 4. Unregistered navigation targets \u2192 runtime router\
+      \ catch-all (generic error page)\ngrep -rhoP \"navigate\\(['\\\"])\\K[^'\\\"?#]+\" \\\n  output/generated/frontend/src\
+      \ --include=\"*.tsx\" --include=\"*.ts\" \\\n  | grep -v \"^-[0-9]\" | sort -u > /tmp/nav_targets.txt\n# Replace <router_registration_file>\
+      \ with the path in project.config.json \u2192 frontend.router_file\ngrep -oP 'path=\"\\K[^\"]+' \\\n  <router_registration_file>\
+      \ \\\n  | sort -u > /tmp/registered_routes.txt\ncomm -23 /tmp/nav_targets.txt /tmp/registered_routes.txt\n\n# 5. Navigation\
+      \ menu links vs registered components (swapped bindings)\ngrep -rn 'NavLink to=' output/generated/frontend/src --include=\"\
+      *.tsx\"\ngrep 'path=\"/' <router_registration_file>\n\n# 6. FlywayMigrationStrategy with repair() present\ngrep -rn\
+      \ \"repair()\\|flywayRepairThenMigrate\" output/generated/backend/src/main/java --include=\"*.java\"\n```\n\nFail when\
+      \ any of checks 1\u20133 returns matches, or check 4 returns any unregistered route. Fail check 6 only when the local-oracle\
+      \ Flyway profile is active and Flyway is enabled.\n\nFor each frontend API module changed in this submodule: verify\
+      \ TypeScript interface field names against the corresponding Java DTO via CodeGraph. Report any mismatch (including\
+      \ Lombok `isXxx` \u2192 `xxx`) as HIGH severity defect.\n\n## Commands\n\nUse commands with correct `working_dir`. For\
+      \ backend in this repo, run Maven from `output/generated/backend`; do not use `-pl output/generated/backend` unless\
+      \ a root aggregator exists.\n"
+    fix: 'Do not create production Flyway/DDL/seed SQL (`src/main/resources/db/migration`) or synthetic seed fixtures unless
+      explicitly approved; the `local` H2 profile and `src/test/resources/db/local` scripts are allowed. If a test needs a
+      reachable database, move it to the `local` embedded profile; never disable or skip it.
+
+
+      When fixing centralizable backend logs, exceptions or technical error responses, apply `orchestration/target-stacks/java-spring/skills/message-catalog-policy.yaml`.
+      Preserve the configured `infrastructure.messages` catalog (default `TechnicalMessages`) and do not reintroduce hardcoded technical message
+      literals.
+
+
+      Keep entities and base repositories in the schema data library and custom queries in the consumer; when `data-libraries-build`
+      fails, fix it before the consumer build.
+
+      '
+checklist:
+  when: "Active target stack is java_react; rendered as the target_stack_<agent>_directives block of each agent prompt."
+  analyst:
+    - "Include backend architecture and persistence skills only for backend Java, Spring, DataSource, JPA, repository, SQL or DB-backed behavior."
+    - "Include `orchestration/target-stacks/java-spring/skills/message-catalog-policy.yaml` only for backend scope that creates or modifies centralizable logs, exceptions or technical error responses."
+    - "Include API/security only for REST/OpenAPI/controllers/auth/authorization/public contract scope."
+    - "Include Oracle seed data only for DML, seed SQL, Flyway locations or `db/dev`/`db/migration` scope."
+    - "Include external ACL only for SOAP/WSDL/XSD/Axis/JAX-WS/external client scope."
+    - "Include frontend API client and screen/layout skills only for frontend assigned scope that touches API calls, routes, screens or UI components."
+    - "Assignment vocabulary: `backend` = logic, persistence, REST APIs, services, configuration; `frontend` = React screens, components, hooks, routes, forms."
+    - "Never defer reusable component or component-library scope (UI/API gap) because REST endpoints, controllers or an API contract are missing; assign `frontend`, or `both` when backing services are needed."
+    - "Never plan production Flyway migrations or `src/main/resources/db/migration/V*.sql` as normal submodule deliverables; Flyway is produced manually at the final DBA consolidation phase."
+    - "If missing DDL, schema change or seed data is discovered: record `SchemaChangeProposal` or a gap with evidence and owner; never request executable migrations during incremental submodule implementation."
+    - "If the submodule is purely DDL, seed data, Flyway, Liquibase or SQL scripts: set `deferred_final_db_migration_phase: true` and keep mandatory executable scope empty unless independent Java changes are strictly required."
+    - "For WSDL/SOAP/XSD/Axis/JAX-WS or external machine-to-machine contracts: apply `orchestration/target-stacks/java-spring/skills/external-service-acl-policy.yaml` (protocol artifacts in a compileable Maven/JAR ACL project under `integration_clients.output_path`, protocol-agnostic main backend, exact backend `pom.xml` dependency changes when needed, missing WSDL/XSD/schema artifacts recorded as gaps, no automated E2E tests against real SOAP endpoints)."
+    - "If frontend consumption of an external service is required: define target-native backend REST/OpenAPI endpoints and backend Maven dependency/use-case wiring to the ACL JAR."
+    - "Include `orchestration/target-stacks/java-spring/skills/schema-data-library-policy.yaml` for any application or library scope reading or writing relational database objects."
+    - "Per schema used: reuse the data library a dependency already brings transitively, else an `input/libs` data library by exact Maven coordinates (a schema with DDL in input/db always has its stack pre-migration library `input/libs/<schema-key>-data`), else plan a generated Maven/JAR data library under `output/generated/data-libraries/<schema-key>`."
+    - "Plan entities and base repositories only in the schema data library, queries and repository extensions in the consumer, and the consumer `pom.xml` compile-scope dependency; add the `Schema Data Libraries` task pack section."
+    - "Plan gate `data-libraries-build` (required when `output/generated/data-libraries/pom.xml` exists): command `mvn -B install`, working_dir `output/generated/data-libraries`, before `backend-build`."
+    - "`@DataJpaTest` may be mandatory by default for real JPA repository/query/mapping/converter/specification/persistence-adapter changes."
+    - "Never mark mandatory by default, without explicit risk-based justification: `@SpringBootTest`, synthetic seed data fixtures, Testcontainers or a real local DB, E2E/browser, visual regression, snapshots, render-only tests, MSW per component."
+    - "Local embedded database: plan profile `local` (test classpath only, H2 Oracle mode, schema from Flyway `db/local` scripts derived from `input/db` DDL, else Hibernate create-drop from entities) and profile `oracle` (externalized real database, `ddl-auto=validate`, Flyway disabled); tests and local runs never need a real database."
+    - "Write validation commands with `working_dir` and `command`: backend `working_dir: output/generated/backend` with `mvn -B ...` (never `mvn -pl output/generated/backend` unless a root Maven aggregator exists); frontend `working_dir: output/generated/frontend` with real package scripts."
+  backend:
+    - "`project.config.json` overrides task-pack values for backend group/artifact/root package/Spring Boot version/Java version/output path and application class."
+    - "If the task pack lacks `applicable_skills`: use only this fallback set initially: `orchestration/skills/project-materialization-policy.yaml`, `orchestration/target-stacks/java-spring/skills/backend-global-hexagonal-policy.yaml`, `orchestration/skills/verification-execution-policy.yaml`."
+    - "If `scope_manifest.deferred_final_db_migration_phase: true`: never generate Flyway/DDL/seed SQL or synthetic in-memory DB fixtures; implement only exact independent Java backend files listed in `Scope Manifest`; if none exist, exit without changes and report DB migration deferral."
+    - "Local embedded database: H2 test scope only; `src/test/resources/application-local.yml` with H2 `MODE=Oracle` and Flyway `classpath:db/local` plus `ddl-auto: none` when `input/db` DDL exists (Oracle-only clauses adapted and recorded), else `create-drop`; persistence tests and `@SpringBootTest` use `@ActiveProfiles(\"local\")`; applications add `Local<MainClass>` for `mvn spring-boot:test-run`; `application-oracle.yml` takes the datasource from environment/secrets with `ddl-auto: validate` and Flyway disabled; data libraries keep DataSource out of main sources."
+    - "Run backend commands with `working_dir: output/generated/backend`; never use `mvn -pl output/generated/backend` unless a root aggregator exists."
+    - "Never run Maven with `-o`/`--offline`."
+    - "Run `mvn -B spotless:apply` before `mvn -B verify`."
+    - "Annotate every JPA `@Entity` with Lombok `@Data` (or `@Getter` + `@Setter`) and `@NoArgsConstructor`; annotate `@Embeddable` PK classes with `@Data`, `@NoArgsConstructor`, `@EqualsAndHashCode`; never write manual getters, setters, equals or hashCode when Lombok covers them."
+    - "Put JPA entities and base repositories (`JpaRepository<Entity, Id>`, no custom queries) only in the schema data library (`schema-data-library-policy`); reuse a transitive or `input/libs` data library instead of generating one."
+    - "Declare each directly used data library in the consumer `pom.xml` with compile scope; implement queries as consumer interfaces extending the library repository."
+    - "Pass gate `data-libraries-build` (required when `output/generated/data-libraries/pom.xml` exists): command `mvn -B install`, working_dir `output/generated/data-libraries`; run it before building the consumer."
+  frontend:
+    - "Read the real `package.json`, lockfile and build/test configuration from `output/generated/frontend`."
+    - "If the task pack lacks `applicable_skills`: use only this fallback set initially: `orchestration/skills/project-materialization-policy.yaml`, `orchestration/target-stacks/java-spring/skills/frontend-api-client-policy.yaml`, `orchestration/skills/verification-execution-policy.yaml`."
+    - "Never touch backend Java, Maven, Flyway or database files."
+    - "Never invent final backend behavior for missing endpoints; consume approved OpenAPI or allowed deferred/provisional contracts only."
+    - "Reusable components and shared component libraries never wait for REST endpoints, controllers or an OpenAPI contract: implement them with typed props or app-supplied async data-access functions; the consuming application owns endpoints and wiring; only feature API modules and hooks depend on an API contract."
+    - "Activate `orchestration/target-stacks/java-spring/skills/frontend-api-client-policy.yaml` when scope includes API clients, DTOs, MSW handlers, route-to-endpoint wiring or frontend consumption of backend contracts."
+    - "Never generate snapshots, render-only tests, tests per component, visual regression or E2E/browser tests by default."
+    - "Use real scripts from `output/generated/frontend/package.json` with `working_dir: output/generated/frontend`."
+    - "Build migrated legacy UI component sources (custom tags, server-side widget renderers) as typed reusable components in `src/shared/components` or the component library the task pack names: legacy attributes with behavior become typed props; data and actions arrive via props or app-supplied async data-access functions; never HTTP calls inside them."
+    - "Controlled inputs pair `value` with `onChange` (else `defaultValue` or `readOnly`); reusable components never mutate global document state (title, body) unless that is their stated purpose."
+    - "List keys are stable ids (row key prop, field, id), never the array index; reusable components never write to the console and never ship a component that renders nothing unless its parent consumes it."
+    - "A shared component library published as an npm package declares ESM entry, `types`, `exports`, `files`, React as peerDependency only, `build` and `test` scripts, ships its stylesheet as an exported file, emits Node-loadable ESM (relative imports with explicit `.js` extensions), documents every exported component in its README and never reads bundler or runtime env (`import.meta`, `process.env`); apps pass configuration through props or a provider."
+  validator:
+    - "Apply API-first security, external service ACL, JPA policy and DB/Flyway policy checks."
+    - "Apply `orchestration/target-stacks/java-spring/skills/message-catalog-policy.yaml` only when selected in `applicable_skills` or when backend scope clearly contains centralizable technical messages; then fail missing/misplaced catalog (default `TechnicalMessages.java` in `infrastructure.messages`), vague catalog classes such as `Messages` or `MessagesGeneral`, or hardcoded literals only for messages covered by that policy."
+    - "Fail if DataSource, Hibernate JPA or Spring Data JPA auto-configuration is excluded to hide wiring failures, or if custom EntityManagerFactory wiring leaves Spring Data repositories bound to a missing/default factory; Flyway exclusion remains allowed under the manual final migration policy."
+    - "If `deferred_final_db_migration_phase: true`: validate that no unauthorized Flyway/DDL/seed SQL was generated and that DBA proposals/gaps are recorded."
+    - "Local embedded database: FAIL tests or `mvn -B verify` needing a reachable database, H2 outside test scope, `ddl-auto` create/create-drop/update outside profile `local`, `db/local` scripts in `src/main/resources` or hardcoded connection values; allow test-only configuration and H2 in the `src/test` of a data library."
+    - "Run gate `data-libraries-build` (required when `output/generated/data-libraries/pom.xml` exists): command `mvn -B install`, working_dir `output/generated/data-libraries`, before `backend-build`."
+    - "Schema data libraries: fail entities or base repositories for a schema in the consumer source tree, a data library regenerated when it already arrives transitively, or a data library dependency with provided/optional scope."
+    - "Schema data libraries: fail services, adapters, custom queries, DataSource beans, `@EnableJpaRepositories` or `@EntityScan` inside a data library."
+    - "For SOAP/WSDL/XSD/Axis/JAX-WS contracts: fail protocol leakage into main backend domain/application code and exact SOAP parity claims without complete WSDL/XSD evidence; never fail solely for missing artifacts recorded as `NEEDS_REVIEW` gaps."
+    - "For frontend-backed external-service flows: fail missing OpenAPI coverage, frontend SOAP exposure, or backend REST/application code importing generated SOAP types."
+    - "Apply `orchestration/target-stacks/java-spring/skills/oracle-seed-data-policy.yaml` and `orchestration/target-stacks/java-spring/skills/frontend-api-client-policy.yaml`."
+    - "Check 1 (hasRole/hasAnyRole misuse -> 403): `grep -rn \\\"hasRole\\|hasAnyRole\\\" output/generated/backend/src/main/java --include=\\\"*.java\\\"`."
+    - "Check 2 (raw fetch -> silent 401): `grep -rn \\\"await fetch\\b\\|= fetch(\\\" output/generated/frontend/src/features output/generated/frontend/src/api --include=\\\"*.ts\\\" --include=\\\"*.tsx\\\" | grep -v \\\"__tests__\\|\\.test\\.\\|msw\\|httpClient\\|DevAutoLogin\\\"`."
+    - "Check 3 (SQL*Plus directives in Flyway scripts -> ORA-00900 or ignored): `grep -rn \\\"^SET DEFINE\\|^SPOOL\\|^WHENEVER SQLERROR\\|^CONNECT \\\" output/generated/backend/src/main/resources/db`."
+    - "Check 4 (unregistered navigation targets -> router catch-all): `grep -rhoP \\\"navigate\\(['\\\\\\\"])\\K[^'\\\\\\\"?#]+\\\" output/generated/frontend/src --include=\\\"*.tsx\\\" --include=\\\"*.ts\\\" | grep -v \\\"^-[0-9]\\\" | sort -u > /tmp/nav_targets.txt`; `grep -oP 'path=\\\"\\K[^\\\"]+' <router_registration_file> | sort -u > /tmp/registered_routes.txt`; `comm -23 /tmp/nav_targets.txt /tmp/registered_routes.txt` (replace <router_registration_file> with project.config.json -> frontend.router_file)."
+    - "Check 5 (menu links vs registered components, swapped bindings): `grep -rn 'NavLink to=' output/generated/frontend/src --include=\\\"*.tsx\\\"` and `grep 'path=\\\"/' <router_registration_file>`."
+    - "Check 6 (FlywayMigrationStrategy with repair()): `grep -rn \\\"repair()\\|flywayRepairThenMigrate\\\" output/generated/backend/src/main/java --include=\\\"*.java\\\"`."
+    - "Fail when any of checks 1-3 returns matches or check 4 returns any unregistered route; fail check 6 only when the local-oracle Flyway profile is active and Flyway is enabled."
+    - "For each frontend API module changed in this submodule: verify TypeScript interface field names against the corresponding Java DTO via CodeGraph; report any mismatch (including Lombok `isXxx` -> `xxx`) as a HIGH severity defect."
+    - "Run commands with the correct `working_dir`; run backend Maven from `output/generated/backend`; never use `-pl output/generated/backend` unless a root aggregator exists."
+  fix:
+    - "Never create production Flyway/DDL/seed SQL (`src/main/resources/db/migration`) or synthetic seed fixtures unless explicitly approved; the `local` H2 profile and `src/test/resources/db/local` scripts are allowed; move tests needing a reachable database to profile `local`, never skip them."
+    - "When fixing centralizable backend logs, exceptions or technical error responses: apply `orchestration/target-stacks/java-spring/skills/message-catalog-policy.yaml`."
+    - "Preserve the configured `infrastructure.messages` catalog (default `TechnicalMessages`); never reintroduce hardcoded technical message literals."
+    - "Keep entities and base repositories in the schema data library and custom queries in the consumer; when `data-libraries-build` fails, fix it before the consumer build."

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>shift88 Dashboard</title>
+<script>
+  window.__MG_CONFIG__ = {
+    apiKey: '__DASHBOARD_API_KEY__',
+    authEnabled: '__AUTH_ENABLED__' === '1',
+    authCooldownSec: parseInt('__AUTH_COOLDOWN_SEC__') || 90
+  };
+</script>
+<link rel="icon" href="./src/design-system/assets/logos/shift88.png" type="image/png">
+<link rel="stylesheet" href="./src/design-system/css/tokens.css">
+<link rel="stylesheet" href="./src/design-system/css/components.css">
+<link rel="stylesheet" href="./src/design-system/css/app-components.css">
+<link rel="stylesheet" href="./src/design-system/css/futuro-perfecto.css">
+<link rel="stylesheet" href="./src/dashboard.css">
+</head>
+<body data-era="0">
+<nav id="topnav">
+  <div class="nav-brand"><img class="brand-logo" src="./src/design-system/assets/logos/shift88.png" alt="shift88"></div>
+  <div id="target" style="display:none"></div>
+  <div id="journey" class="nav-journey" aria-live="polite" hidden></div>
+  <div class="nav-spacer"></div>
+  <div id="timeCircuits" class="time-circuits"></div>
+  <label class="nav-refresh"><span>Auto-refresh</span>
+    <select id="refreshEvery" aria-label="Auto-refresh interval">
+      <option value="5">5 s</option>
+      <option value="30">30 s</option>
+      <option value="60">1 min</option>
+      <option value="3600">1 h</option>
+      <option value="10800">3 h</option>
+    </select>
+  </label>
+  <div id="statusPill" class="status" role="status"><i class="dot" aria-hidden="true"></i><span>No migration</span></div>
+  <button id="logoutBtn" class="btn btn-danger logout-btn" style="display:none" title="Logout">Logout</button>
+</nav>
+<div id="errorBanner" class="badge-danger" style="display:none"></div>
+<div class="strat-layout" id="appLayout">
+<nav class="strat-sidebar" id="sidebar" aria-label="Dashboard navigation"></nav>
+<div class="strat-main">
+<div class="strat-header"><button class="strat-mobile-btn" id="mobileNavBtn" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button><div class="strat-header-content"><div class="strat-header-title" id="pageTitle">Overview</div><p class="page-subtitle" id="pageSubtitle"></p></div></div>
+<div class="strat-content" id="routeContent">
+<div class="wrap" id="consoleView" data-view="overview">
+  <section class="page page-grid" data-page="progress">
+    <section class="panel run-panel" aria-label="Current run">
+      <div class="run-summary">
+        <div class="ring-col">
+          <div class="ring-app" id="ringApp" hidden></div>
+          <div class="ring" role="img" aria-label="Migration progress">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="ring-track" cx="60" cy="60" r="52" pathLength="100"></circle>
+              <circle class="ring-fill" id="ringFill" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="0 100"></circle>
+            </svg>
+            <div class="ring-label"><span id="ringPct">0%</span><small id="ringCaption">No migration scope</small></div>
+          </div>
+        </div>
+        <div class="progress-side">
+          <div class="progress-top">
+            <div id="progressState" class="progress-state" role="status" aria-live="polite"></div>
+            <div class="btnrow page-actions">
+              <button class="btn btn-primary" id="startBtn" disabled>Start migration</button>
+              <button class="btn btn-danger" id="stopBtn">Stop</button>
+              <button class="btn btn-secondary" id="newMigrationBtn" title="Delete the previous migration data and configuration to start a new project">New migration</button>
+            </div>
+          </div>
+          <dl id="scopeStatus" class="info-group info-inline"></dl>
+        </div>
+      </div>
+      <details class="disclosure panel-foot">
+        <summary>Run options</summary>
+        <div class="options-grid">
+          <div class="field"><label for="moduleSelect">Module</label><select id="moduleSelect"></select></div>
+          <div class="field"><label for="submoduleSelect">Submodule</label><select id="submoduleSelect"></select></div>
+        </div>
+        <div id="startTarget" class="scopebox spaced">-</div>
+        <div class="field-label">When a submodule finishes</div>
+        <div id="afterSubmodule" class="radio-group" role="radiogroup" aria-label="What to do when a submodule finishes">
+          <label class="radio"><input type="radio" name="afterSubmodule" value="ask"><span>Ask me</span></label>
+          <label class="radio"><input type="radio" name="afterSubmodule" value="stop"><span>Stop</span></label>
+          <label class="radio"><input type="radio" name="afterSubmodule" value="auto"><span>Continue automatically</span></label>
+        </div>
+      </details>
+    </section>
+    <div id="progressAttention"></div>
+    <section class="panel panel-flush" aria-labelledby="stepsTitle">
+      <header class="panel-head"><h2 class="panel-title" id="stepsTitle">Agent steps</h2><span class="panel-meta" id="stepsMeta">Current submodule</span></header>
+      <ol id="tasks" class="tasklist"></ol>
+    </section>
+  </section>
+  <section class="page page-grid details-grid" data-page="details" data-kind="migration">
+    <section class="panel span-all log-kind-bar" aria-label="Log type">
+      <label class="inline-field"><span>Show logs of</span><select id="logKind" aria-label="Log type"><option value="migration">Migration</option><option value="analysis">Code analysis</option><option value="stack-builder">Stack builder</option></select></label>
+    </section>
+    <section class="panel" data-migration-only aria-labelledby="runTitle">
+      <header class="panel-head"><h2 class="panel-title" id="runTitle">Run</h2></header>
+      <dl class="info-group">
+        <dt>Status</dt><dd id="activityStatus">-</dd>
+        <dt>Started</dt><dd id="startedAt">-</dd>
+        <dt>Last update</dt><dd id="updatedAt">-</dd>
+        <dt>Run ID</dt><dd id="runId" class="mono">-</dd>
+      </dl>
+    </section>
+    <section class="panel" data-migration-only aria-labelledby="usageTitle">
+      <header class="panel-head"><h2 class="panel-title" id="usageTitle">Usage</h2></header>
+      <dl class="info-group">
+        <dt>Tokens</dt><dd id="tokenUsage" class="pre-wrap">No usage yet</dd>
+        <dt hidden>Spend</dt><dd id="tokenCost" hidden>n/a</dd>
+        <dt data-sonnet hidden>Sonnet</dt><dd id="sonnetUsage" class="pre-wrap" data-sonnet hidden>No Sonnet usage yet</dd>
+      </dl>
+    </section>
+    <details class="panel disclosure-panel span-all" data-migration-only>
+      <summary class="panel-title">Technical details</summary>
+      <dl class="info-group">
+        <dt>Engine phase</dt><dd id="phase" class="mono">-</dd>
+        <dt>Process ID</dt><dd id="pid" class="mono">-</dd>
+        <dt>Modules detected</dt><dd id="moduleCount">0</dd>
+        <dt>Last action</dt><dd id="lastAction">-</dd>
+        <dt>Remote latency</dt><dd id="remoteLatency">-</dd>
+        <dt>Last refresh</dt><dd id="lastRefresh">-</dd>
+      </dl>
+    </details>
+    <section class="panel panel-flush page-log span-all" aria-labelledby="logTitle">
+      <header class="panel-head"><h2 class="panel-title" id="logTitle">Technical log</h2><span id="sseBadge" class="sse-badge badge-warn poll">polling</span></header>
+      <div id="logs" class="terminal" tabindex="0" aria-label="Technical log"></div>
+    </section>
+  </section>
+</div>
+<div id="pageHost" class="page-host" hidden></div>
+</div>
+</div>
+</div>
+<footer>
+  <div class="footer-brand"><span>shift88</span></div>
+</footer>
+<!-- Auth login overlay (shown when AUTH_ENABLED=1 and no valid JWT) -->
+<div id="authOverlay" class="auth-overlay" style="display:none" role="dialog" aria-modal="true" aria-label="Login">
+  <div class="auth-card">
+    <div class="auth-brand"><img class="brand-logo" src="./src/design-system/assets/logos/shift88.png" alt="shift88"></div>
+    <!-- Step 1: email -->
+    <div id="authStep1">
+      <h1 class="auth-title">Dashboard Access</h1>
+      <p class="auth-sub">Enter your email to receive a verification code.</p>
+      <label class="auth-label" for="authEmail">Email</label>
+      <input id="authEmail" class="auth-input" type="email" placeholder="you@company.com" autocomplete="email" spellcheck="false">
+      <button id="authSendBtn" class="btn btn-primary auth-btn">Send Code</button>
+      <div id="authEmailError" class="auth-error"></div>
+    </div>
+    <!-- Step 2: code -->
+    <div id="authStep2" style="display:none">
+      <h1 class="auth-title">Verification Code</h1>
+      <p id="authStep2Sub" class="auth-sub">Enter the 6-digit code sent to your email.</p>
+      <label class="auth-label" for="authCode">Code</label>
+      <input id="authCode" class="auth-input code-input" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+      <button id="authVerifyBtn" class="btn btn-primary auth-btn">Verify</button>
+      <div id="authCodeError" class="auth-error"></div>
+      <div class="auth-resend">
+        <span id="authResendMsg">Didn't receive it?</span>
+        <button id="authResendBtn" disabled>Resend code</button>
+        <span id="authCooldownTimer"></span>
+      </div>
+      <button id="authBackBtn" class="auth-back">← Use a different email</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./src/main.ts"></script>
+
+</body>
+</html>

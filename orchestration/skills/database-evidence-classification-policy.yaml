@@ -1,0 +1,125 @@
+version: 1.0
+id: database-evidence-classification-policy
+title: Generic Database Evidence Classification Policy
+status: ACTIVE
+
+purpose: >
+  Allows input/db to contain heterogeneous database evidence without assuming a
+  single vendor, file extension, or physical DDL format. Agents must classify the
+  evidence before applying dialect-specific schema, seed, Flyway, JPA or gap rules.
+
+applies_to:
+  - analyst
+  - backend
+  - validator
+  - fix
+
+principle: >
+  input/db is a database evidence root, not an Oracle-only DDL folder. A file under
+  input/db may be direct DDL, migration metadata, ORM mapping, SQL embedded in code,
+  a structured schema export, or unreadable/non-schema material. Classification is
+  mandatory before treating it as physical schema truth.
+
+classification:
+  command: "python3 scripts/db_evidence.py ."
+  artifact_kinds:
+    direct_sql_script: SQL-like scripts such as .sql, .ddl, .pgsql, .mysql, .ora, .db2, .cql.
+    migration_artifact: Flyway, Liquibase, EF migrations, or other schema migration descriptors.
+    embedded_sql_source: Source files containing SQL strings or SQL-building logic.
+    orm_mapping: JPA/Hibernate/EF/entity mapping evidence that may imply schema but is not physical DDL.
+    structured_schema_artifact: JSON/YAML/XML exports with table/column/schema structure.
+    database_binary: Local database files such as .sqlite, .sqlite3, .db, .mdb or .accdb.
+    unknown_text: Readable files without clear DB markers.
+    binary_or_unreadable: Files that cannot be inspected as text and are not recognized database files.
+  dialects:
+    - oracle
+    - sqlite
+    - postgresql
+    - mysql
+    - sqlserver
+    - db2
+    - cassandra
+    - access
+    - generic_sql
+    - unknown
+    - unknown_database
+
+authority_rules:
+  - direct_sql_script and migration_artifact may be physical schema evidence when their dialect and statements are clear.
+  - embedded_sql_source is derived evidence only; preserve behavior analysis in input/code and do not silently treat it as complete physical DDL.
+  - orm_mapping and structured_schema_artifact can corroborate schema facts but must not override direct physical schema evidence.
+  - database_binary can be used as schema evidence when an appropriate extractor/driver is available; otherwise record a review gap.
+  - unknown_text and binary_or_unreadable cannot prove schema facts.
+  - When database.engine is auto, infer dialect per file. When configured to a specific engine, record mismatches instead of rewriting evidence.
+
+pre_migration_gate:
+  - Pre-migration must block if input/db has no extractable database evidence.
+  - Extractable evidence includes direct SQL, migration artifacts, embedded SQL sources, ORM mappings, structured schema exports, and recognized database files.
+  - If a usable real database connection is detected, use it and report it in the preflight output.
+  - If schema evidence exists but no usable real database connection is detected, continue with embedded H2 for JPA/schema generation and report the fallback.
+
+gap_rules:
+  - Do not raise a missing-DDL gap until input/db has been classified.
+  - If input/db contains only embedded_sql_source, record a derived-schema-review gap instead of declaring DDL absent.
+  - If dialects conflict, record a schema-source-alignment gap with file-level evidence.
+  - If no usable schema artifact exists, record searched roots, artifact kinds found, and why each was insufficient.
+
+forbidden:
+  - Assuming Oracle merely because project.config.json previously used database.engine=oracle.
+  - Treating a .cs, .java, .py or other source file in input/db as authoritative DDL.
+  - Ignoring non-.sql database evidence such as Liquibase, EF migrations, ORM mapping, or structured exports.
+  - Generating target migrations from embedded SQL without a reviewable extracted-schema step.
+
+required_task_pack_section: Database Evidence Classification
+
+required_task_pack_fields:
+  - database_engine_mode
+  - classified_input_db_files
+  - artifact_kinds_found
+  - dialects_detected
+  - authoritative_schema_sources
+  - derived_schema_sources
+  - schema_source_alignment_gaps
+  - pre_migration_runtime_mode
+  - real_database_connection_candidates
+checklist:
+  when: "input/db contains files or the submodule touches database-backed behavior, schema, seed, Flyway, JPA or persistence."
+  analyst:
+    - "Run `python3 scripts/db_evidence.py .` and classify every input/db file before applying any dialect-specific schema, seed, Flyway, JPA or gap rule."
+    - "Treat input/db as a database evidence root, not an Oracle-only DDL folder; never assume a single vendor, file extension or physical DDL format."
+    - "Classify each file as direct_sql_script, migration_artifact, embedded_sql_source, orm_mapping, structured_schema_artifact, database_binary, unknown_text or binary_or_unreadable, with its dialect."
+    - "Treat direct_sql_script and migration_artifact as physical schema evidence only when their dialect and statements are clear."
+    - "Treat embedded_sql_source as derived evidence only; preserve behavior analysis in input/code and never treat it silently as complete physical DDL."
+    - "Use orm_mapping and structured_schema_artifact only to corroborate schema facts; they never override direct physical schema evidence."
+    - "Use database_binary as schema evidence only when an appropriate extractor/driver is available; otherwise record a review gap."
+    - "Never use unknown_text or binary_or_unreadable files to prove schema facts."
+    - "If database.engine is auto: infer the dialect per file. If database.engine names a specific engine: record mismatches instead of rewriting evidence."
+    - "Never assume Oracle merely because project.config.json previously used database.engine=oracle."
+    - "Never treat a .cs, .java, .py or other source file in input/db as authoritative DDL."
+    - "Never ignore non-.sql database evidence such as Liquibase, EF migrations, ORM mappings or structured exports."
+    - "Never raise a missing-DDL gap until input/db has been classified."
+    - "If input/db contains only embedded_sql_source: record a derived-schema-review gap instead of declaring DDL absent."
+    - "If dialects conflict: record a schema-source-alignment gap with file-level evidence."
+    - "If no usable schema artifact exists: record the searched roots, the artifact kinds found and why each was insufficient."
+    - "Never plan target migrations generated from embedded SQL without a reviewable extracted-schema step."
+    - "Add task pack section `Database Evidence Classification` with fields: database_engine_mode, classified_input_db_files, artifact_kinds_found, dialects_detected, authoritative_schema_sources, derived_schema_sources, schema_source_alignment_gaps, pre_migration_runtime_mode, real_database_connection_candidates."
+  backend:
+    - "Classify input/db evidence (`python3 scripts/db_evidence.py .`) before applying dialect-specific schema, seed, Flyway or JPA rules."
+    - "Use only classified direct_sql_script or migration_artifact evidence with a clear dialect as physical schema truth; ORM mappings, structured exports and embedded SQL only corroborate."
+    - "Never treat a .cs, .java, .py or other source file in input/db, unknown_text or binary_or_unreadable files as authoritative DDL."
+    - "Never assume Oracle merely because project.config.json previously used database.engine=oracle; if database.engine is auto, infer the dialect per file."
+    - "Never generate target migrations from embedded SQL without a reviewable extracted-schema step."
+    - "Pre-migration blocks when input/db has no extractable evidence (direct SQL, migration artifacts, embedded SQL sources, ORM mappings, structured schema exports or recognized database files)."
+    - "If a usable real database connection is detected: use it and report it in the preflight output."
+    - "If schema evidence exists but no usable real database connection is detected: continue with embedded H2 for JPA/schema generation and report the fallback."
+  validator:
+    - "If database evidence is in scope: verify the task pack has `Database Evidence Classification` with database_engine_mode, classified_input_db_files, artifact_kinds_found, dialects_detected, authoritative_schema_sources, derived_schema_sources, schema_source_alignment_gaps, pre_migration_runtime_mode and real_database_connection_candidates."
+    - "Report schema facts justified only by unknown_text, binary_or_unreadable files, source files (.cs, .java, .py) under input/db, ORM mappings overriding direct DDL, or an assumed dialect (e.g. Oracle from an old database.engine)."
+    - "Report missing-DDL gaps raised before input/db was classified, or DDL declared absent when only embedded_sql_source exists instead of a derived-schema-review gap."
+    - "Report ignored non-.sql evidence (Liquibase, EF migrations, ORM mappings, structured exports) and dialect conflicts without a schema-source-alignment gap with file-level evidence."
+    - "Report target migrations generated from embedded SQL without a reviewable extracted-schema step."
+    - "Verify the pre-migration runtime: real database connection reported when used; embedded H2 fallback reported when no usable connection exists."
+  fix:
+    - "Correct schema defects only from classified direct schema evidence (direct_sql_script or migration_artifact with clear dialect)."
+    - "Record derived-schema-review, schema-source-alignment or review gaps instead of inventing schema facts from embedded SQL, ORM mappings, unknown_text, binary_or_unreadable or source files under input/db."
+    - "Never generate target migrations from embedded SQL without a reviewable extracted-schema step; never assume a dialect from a previous database.engine value."

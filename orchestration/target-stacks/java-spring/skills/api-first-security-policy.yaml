@@ -1,0 +1,210 @@
+version: 1
+id: api-first-security-policy
+title: API-First Security Policy
+name: api-first-security-policy
+status: ACTIVE
+purpose: >
+  Enforce API-first governance and real authentication/authorization alignment
+  for generated target services.
+
+principles:
+  - OpenAPI is the executable contract for target HTTP APIs.
+  - Controller-first endpoints are not considered approved contracts.
+  - Proposed contracts may guide analysis but must not be presented as API-first.
+  - Security declared in specs must exist in OpenAPI and implementation.
+  - Do not claim JWT/Bearer/stateless security unless the target code really configures and validates it.
+
+api_first_required_when:
+  - backend exposes a new public or frontend-consumed REST endpoint
+  - frontend consumes a backend REST endpoint
+  - validator closes a backend/frontend integration as implemented
+  - task pack declares contract tests, OpenAPI validation, API-first, swagger or generated API types
+
+approved_contract_requirements:
+  canonical_location: output/generated/backend/src/main/resources/openapi/api.yml
+  acceptable_alternates:
+    - output/generated/backend/src/main/resources/openapi/api.yaml
+    - output/generated/openapi/api.yml
+    - output/generated/openapi/api.yaml
+  must_include:
+    - openapi version
+    - paths
+    - schemas or explicit primitive responses
+    - error responses
+    - securitySchemes when any endpoint is protected
+    - per-operation security or documented global security
+  backend_expected:
+    - controller mappings match OpenAPI methods and paths
+    - request/response DTOs match OpenAPI schemas
+    - contract tests validate implementation against OpenAPI when integration is closed
+    - configured OpenAPI generator runs during build when present
+
+generation_required_when_configured:
+  current_backend_generator:
+    build_file: output/generated/backend/pom.xml
+    plugin: org.openapitools:openapi-generator-maven-plugin
+    phase: generate-sources
+    input_spec: output/generated/backend/src/main/resources/openapi/api.yml
+    generated_source_root: output/generated/backend/target/generated-sources/openapi
+  rules:
+    - Do not remove or disable the OpenAPI generator plugin when adding or fixing HTTP APIs.
+    - Do not commit generated target sources; they must be reproducible from api.yml during Maven build.
+    - Any approved API path/security/schema change must update api.yml before controller/frontend changes are closed.
+    - Maven test/compile must exercise generate-sources or an equivalent generated-source contract test.
+    - Keep at least one compile-time test importing generated api/model classes so broken generation fails testCompile.
+  failure_conditions:
+    - api.yml changed but generated API compile test is removed or skipped without replacement
+    - protected/public route exists in controller but is absent from generated OpenAPI interfaces
+    - frontend consumes a route absent from api.yml when no deferred contract record exists
+    - openapi-generator plugin is removed while approved HTTP contracts remain
+  frontend_expected:
+    - HTTP services use OpenAPI-approved paths and schemas
+    - provisional adapters are centralised and marked only while contract is not approved
+    - generated/typesafe clients are preferred when configured
+
+proposed_or_pending_contracts:
+  allowed_for:
+    - analysis
+    - deferred integration planning
+    - explicitly scoped provisional adapter
+  not_allowed_for:
+    - claiming API-first completion
+    - declaring backend/frontend integration fully validated
+    - scattering provisional URLs or DTOs through code
+    - removing deferred-contract review without approved OpenAPI
+  required_record:
+    path: output/generated/deferred-contract-reviews.jsonl
+    note: >
+      This file is shared across record types: PENDING_CONTRACT, PROPOSED_CONTRACT and
+      NEW_UI_DECISION_DEFERRED. The `type` field discriminates between them. See also
+      orchestration/skills/no-legacy-ui-policy.yaml → deferral_governance for the
+      NEW_UI_DECISION_DEFERRED schema.
+    fields:
+      - contract_id
+      - module
+      - submodule
+      - producer
+      - consumers
+      - status
+      - source_refs
+      - activation_trigger
+      - responsible
+
+security_policy:
+  default_when_no_external_auth_available:
+    mechanism: internal-jwt
+    rationale: >
+      If no external identity provider, SSO link, or platform security tool is
+      available, generated protected APIs must use an internal JWT/Bearer token
+      mechanism sufficient for local validation until the real provider is approved.
+  internal_jwt_minimum:
+    - Spring Security must reject unauthenticated protected requests with 401
+    - JWT/Bearer validation must populate Authentication/authorities
+    - protected endpoints must not be reachable via anyRequest().permitAll()
+    - public endpoints must be explicitly listed
+    - signing secret/key must come from configuration or environment, not hardcoded
+    - tests must cover missing/invalid token and authorized token for at least one protected endpoint
+    - OpenAPI securitySchemes must declare bearerAuth and operations must reference it
+  external_auth_allowed_only_if:
+    - task pack records owner and evidence
+    - implementation is not a permissive production stub
+    - fallback/provisional status is explicit and not marked production-ready
+  forbidden_claims_without_implementation:
+    - stateless JWT
+    - Bearer token auth
+    - OAuth2 resource server
+    - role-based authorization
+    - API-first contract validation
+
+agent_responsibilities:
+  analyst:
+    - If a submodule exposes or consumes HTTP, require approved OpenAPI production or deferred contract record.
+    - When the project has OpenAPI generation configured, include generation/build verification as acceptance criteria.
+    - Do not state stateless JWT/Bearer unless security implementation tasks and OpenAPI security schemes are in scope.
+    - If no external auth is available, specify internal JWT minimum for protected APIs.
+  backend:
+    - Produce or update OpenAPI before closing new protected/frontend-consumed endpoints when assigned as producer.
+    - Preserve and run configured OpenAPI generation; do not bypass generated interfaces/models with controller-only changes.
+    - Implement security matching the OpenAPI security scheme.
+    - Do not leave protected APIs behind anyRequest().permitAll().
+  frontend:
+    - Consume approved OpenAPI or a single registered provisional adapter.
+    - Do not invent Authorization/Bearer behavior; follow OpenAPI/security config.
+  validator:
+    - Fail API-first claims when no approved OpenAPI exists.
+    - Fail approved HTTP integrations when configured OpenAPI generation is missing, skipped, or no longer compiles.
+    - Fail JWT/security claims when implementation does not validate tokens or leaves protected endpoints permitAll.
+    - Treat PROPOSED_CONTRACT integration as PASSED_WITH_WARNINGS at most, never closed.
+  fix:
+    - Correct false API-first/JWT claims in reports/spec alignment or route to analyst.
+    - Fix generation failures at the contract/build boundary instead of deleting the generator or generated-source tests.
+    - Do not patch around missing approved contracts by scattering provisional endpoints.
+
+validation_queries:
+  openapi_presence:
+    - find output/generated -path '*/node_modules/*' -prune -o -type f \( -iname 'api.yml' -o -iname 'api.yaml' -o -iname '*openapi*' \) -print
+  jwt_presence:
+    - grep -RniE 'oauth2ResourceServer|JwtDecoder|BearerToken|securitySchemes|bearerAuth|jjwt|nimbus|Authorization: Bearer|Authorization' output/generated/backend output/generated/frontend/src
+  permit_all_risk:
+    - grep -RniE 'anyRequest\(\)\.permitAll|permitAll\(\)' output/generated/backend/src/main/java
+  generation_policy:
+    - grep -RniE 'openapi-generator-maven-plugin|generate-api-first-spring-contract|generated-sources/openapi' output/generated/backend/pom.xml output/generated/backend/src/test/java
+checklist:
+  when: "Backend exposes a new public or frontend-consumed REST endpoint, frontend consumes a backend REST endpoint, validator closes a backend/frontend integration, or the task pack declares contract tests, OpenAPI validation, API-first, swagger, generated API types, JWT or authorization scope."
+  analyst:
+    - "Treat OpenAPI as the executable contract for target HTTP APIs; controller-first endpoints are not approved contracts."
+    - "Never present proposed contracts as API-first; use them only for analysis, deferred integration planning or an explicitly scoped provisional adapter."
+    - "Never claim stateless JWT, Bearer auth, OAuth2 resource server, role-based authorization or API-first contract validation unless the target code really configures and validates it."
+    - "Require API-first when the backend exposes a new public or frontend-consumed REST endpoint, the frontend consumes a backend REST endpoint, the validator closes a backend/frontend integration, or the task pack declares contract tests, OpenAPI validation, API-first, swagger or generated API types."
+    - "If a submodule exposes or consumes HTTP: require approved OpenAPI production or a deferred contract record."
+    - "Place the approved contract at `output/generated/backend/src/main/resources/openapi/api.yml` (alternates: output/generated/backend/src/main/resources/openapi/api.yaml, output/generated/openapi/api.yml, output/generated/openapi/api.yaml)."
+    - "If the project has OpenAPI generation configured: include generation/build verification as acceptance criteria."
+    - "Never state stateless JWT/Bearer unless security implementation tasks and OpenAPI security schemes are in scope."
+    - "If no external identity provider, SSO link or platform security tool is available: specify the internal JWT minimum for protected APIs."
+    - "Allow external auth only if the task pack records owner and evidence, the implementation is not a permissive production stub, and fallback/provisional status is explicit and not production-ready."
+    - "Record pending or proposed contracts in output/generated/deferred-contract-reviews.jsonl (shared with NEW_UI_DECISION_DEFERRED records; `type` discriminates PENDING_CONTRACT, PROPOSED_CONTRACT, NEW_UI_DECISION_DEFERRED) with fields contract_id, module, submodule, producer, consumers, status, source_refs, activation_trigger, responsible."
+  backend:
+    - "Treat OpenAPI as the executable contract for target HTTP APIs; controller-first endpoints are not approved contracts."
+    - "Never present proposed contracts as API-first; use them only for analysis, deferred integration planning or an explicitly scoped provisional adapter."
+    - "Never claim stateless JWT, Bearer auth, OAuth2 resource server, role-based authorization or API-first contract validation unless the target code really configures and validates it."
+    - "If assigned as producer: produce or update `output/generated/backend/src/main/resources/openapi/api.yml` before closing new protected or frontend-consumed endpoints."
+    - "Include in OpenAPI: openapi version, paths, schemas or explicit primitive responses, error responses, securitySchemes when any endpoint is protected, and per-operation or documented global security."
+    - "Match controller mappings to OpenAPI methods and paths and request/response DTOs to OpenAPI schemas; add contract tests validating implementation against OpenAPI when integration is closed."
+    - "Preserve and run the configured generator: org.openapitools:openapi-generator-maven-plugin in output/generated/backend/pom.xml, phase generate-sources, input `output/generated/backend/src/main/resources/openapi/api.yml`, output output/generated/backend/target/generated-sources/openapi."
+    - "Never remove or disable the OpenAPI generator plugin when adding or fixing HTTP APIs; never bypass generated interfaces/models with controller-only changes."
+    - "Never commit generated target sources; they must be reproducible from api.yml during the Maven build."
+    - "Update api.yml for every approved API path, security or schema change before controller/frontend changes are closed."
+    - "Make Maven test/compile exercise generate-sources or an equivalent generated-source contract test; keep at least one compile-time test importing generated api/model classes so broken generation fails testCompile."
+    - "Implement security matching the OpenAPI security scheme."
+    - "If no external auth is available: use internal JWT/Bearer sufficient for local validation until the real provider is approved."
+    - "Internal JWT minimum: Spring Security rejects unauthenticated protected requests with 401; JWT/Bearer validation populates Authentication/authorities; public endpoints are explicitly listed; the signing secret/key comes from configuration or environment, never hardcoded."
+    - "Never leave protected endpoints reachable via anyRequest().permitAll()."
+    - "Test missing/invalid token and authorized token for at least one protected endpoint."
+    - "Declare bearerAuth in OpenAPI securitySchemes and reference it from protected operations."
+    - "Never scatter provisional URLs or DTOs through code; never remove a deferred-contract review without approved OpenAPI."
+  frontend:
+    - "Use OpenAPI-approved paths and schemas in HTTP services."
+    - "Consume approved OpenAPI or a single registered provisional adapter; keep provisional adapters centralised and marked only while the contract is not approved."
+    - "Prefer generated/typesafe clients when configured."
+    - "Never invent Authorization/Bearer behavior; follow OpenAPI/security config."
+    - "Never consume a route absent from api.yml without a deferred contract record in output/generated/deferred-contract-reviews.jsonl."
+    - "Never scatter provisional URLs or DTOs through code; never claim API-first completion or fully validated integration on a proposed or pending contract."
+  validator:
+    - "Fail API-first claims when no approved OpenAPI exists."
+    - "Fail approved HTTP integrations when configured OpenAPI generation is missing, skipped or no longer compiles."
+    - "Fail when api.yml changed but the generated API compile test is removed or skipped without replacement."
+    - "Fail when a protected/public controller route is absent from generated OpenAPI interfaces."
+    - "Fail when the frontend consumes a route absent from api.yml without a deferred contract record."
+    - "Fail when the openapi-generator plugin is removed while approved HTTP contracts remain."
+    - "Fail JWT/security claims when the implementation does not validate tokens or leaves protected endpoints permitAll."
+    - "Fail unimplemented claims of stateless JWT, Bearer auth, OAuth2 resource server, role-based authorization or API-first contract validation."
+    - "Treat PROPOSED_CONTRACT integration as PASSED_WITH_WARNINGS at most, never closed."
+    - "Run validation queries and cite their output: openapi_presence `find output/generated -path '*/node_modules/*' -prune -o -type f \\( -iname 'api.yml' -o -iname 'api.yaml' -o -iname '*openapi*' \\) -print`."
+    - "jwt_presence: `grep -RniE 'oauth2ResourceServer|JwtDecoder|BearerToken|securitySchemes|bearerAuth|jjwt|nimbus|Authorization: Bearer|Authorization' output/generated/backend output/generated/frontend/src`."
+    - "permit_all_risk: `grep -RniE 'anyRequest\\(\\)\\.permitAll|permitAll\\(\\)' output/generated/backend/src/main/java`; generation_policy: `grep -RniE 'openapi-generator-maven-plugin|generate-api-first-spring-contract|generated-sources/openapi' output/generated/backend/pom.xml output/generated/backend/src/test/java`."
+  fix:
+    - "Correct false API-first/JWT claims in reports or spec alignment, or route them to analyst."
+    - "Fix generation failures at the contract/build boundary; never delete the generator or generated-source tests."
+    - "Never patch around missing approved contracts by scattering provisional endpoints."
+    - "Never leave protected endpoints behind anyRequest().permitAll(); take signing secrets from configuration or environment."
+    - "Record pending or proposed contracts in output/generated/deferred-contract-reviews.jsonl (shared with NEW_UI_DECISION_DEFERRED records; `type` discriminates PENDING_CONTRACT, PROPOSED_CONTRACT, NEW_UI_DECISION_DEFERRED) with fields contract_id, module, submodule, producer, consumers, status, source_refs, activation_trigger, responsible."

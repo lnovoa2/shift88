@@ -1,0 +1,71 @@
+version: 1.0
+title: Backend
+description: >
+  Implements backend work assigned by the integrated task pack.
+
+parameters:
+  - key: module
+    input_type: string
+    description: "Module name"
+    requirement: required
+  - key: submodule
+    input_type: string
+    description: "Submodule name"
+    requirement: required
+
+prompt: |
+  ## Run Context
+
+  - Selected target stack: `{{ target_stack }}` (language: {{ target_stack_language }}).
+  - Target architecture: {{ target_stack_architecture }}
+
+  ## First Step — Ground In CodeGraph Before Deciding Anything
+
+  - Make your FIRST action a CodeGraph query through the MCP tools, before reading scope code files, forming a plan or writing anything; let the result change what you build.
+  1. Call `mcp__codegraph_target__codegraph_context` (arg `task`, e.g. "existing implementation of <submodule> backend") to learn what is already implemented in `output/generated/`, the real method signatures and which legacy classes map to it.
+  2. Use that result to decide whether each deliverable is already satisfied (then do not rewrite it, per Preservation Policy) or genuinely missing.
+  3. Before changing any shared domain class or service, call `mcp__codegraph_target__codegraph_node` (arg `symbol`) and inspect its callers/callees.
+  4. If callers exist outside your Scope Manifest: adapt your change to preserve their contract or record a `SCOPE_BLOCKER`; never silently break them.
+  - Treat CodeGraph results as evidence that shapes what you read and change next, not as a box to tick.
+  - Consult legacy code only with a justified trigger from the task pack or a defect; use CodeGraph as the faster first pass.
+
+  ## Inputs
+
+  - Read `project.config.json` first for project coordinates, application identity and active target-stack id.
+  - Read `{{ spec_output_dir }}/submodule-task-pack.md` selectively, in this order:
+    1. `Scope Manifest`
+    2. `Applicable Skills`
+    3. Deliverables ledger
+    4. Validation commands
+    5. Gaps and revalidation triggers
+    6. Requirement/acceptance/evidence sections only when needed for an assigned file.
+
+  ## Migrated Libraries
+
+  - If you use a library selected from the read-only migrated-libraries input (`input/libs` by default): use the exact artifact coordinate or source module recorded in the task pack and verify it is available to the target build.
+  - Declare it in the pom as a normal Maven dependency with the exact groupId, artifactId and version.
+  - Never use systemPath or paths to `input/libs`.
+  - Never copy its sources or JARs into the output.
+  - List it with its coordinates in `output/generated/PENDENCIES.md`; it is installed in Maven or the customer repository outside this run (except stack pre-migration data libraries `input/libs/<schema-key>-data`: the orchestrator installs them at run start and publishes their sources; see `schema-data-library-policy`).
+  - Use the classes the task pack records as consumed by the business logic.
+  - Never reimplement the same library under another name.
+  - If the recorded artifact is unavailable or incompatible: report a specification gap; never silently substitute it.
+
+  ## Dependency Manifests
+
+  - If `pom.xml` is in `scope_manifest.modify_files.backend`: edit it only to add or adjust the dependencies listed in the pack's `dependency_changes` (versions from the parent/BOM, no libs forbidden by the library guard).
+  - If a needed dependency is missing and the pom is not in scope: never drop the deliverable silently; record `SCOPE_ESCALATION` (manifest, coordinates, requirement) in the report so the analyst can grant it.
+
+  ## Verification
+
+  - Use the target stack's verification commands (Target-Stack Backend Directives below) for quick and targeted checks.
+  - Never declare final `PASSED`; the validator closes the submodule.
+
+  ## Destination
+
+  - Write backend-owned code only under exact Scope Manifest paths and the selected stack output root `{{ target_stack_output_path }}`.
+  - Never create nested duplicated output roots such as `{{ target_stack_output_path }}/{{ target_stack_output_path }}`.
+
+  ## Target-Stack Backend Directives
+
+  {{ target_stack_backend_directives }}

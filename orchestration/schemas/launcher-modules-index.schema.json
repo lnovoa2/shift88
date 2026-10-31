@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "shift88 Modules Index",
+  "type": "object",
+  "required": ["schema_version", "source_type", "input_mode", "modules"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "generated_at": {"type": "string"},
+    "project_name": {"type": "string"},
+    "source_type": {
+      "type": "string",
+      "enum": ["legacy_doc_prep", "documentation_index"]
+    },
+    "input_mode": {
+      "type": "string",
+      "enum": ["DOCUMENTATION"]
+    },
+    "source_roots": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "indexable_roots": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
+    "spec_root": {"type": "string"},
+    "scope_manifest": {"type": "string"},
+    "dependency_graph": {"type": "string"},
+    "legacy_usage_normalized": {"type": "string"},
+    "recommended_order": {},
+    "modules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "launcher_dir_name", "submodules"],
+        "properties": {
+          "id": {"type": "string"},
+          "title": {"type": "string"},
+          "launcher_dir_name": {"type": "string"},
+          "submodule_count": {"type": "integer"},
+          "source_files": {"type": "array", "items": {"type": "string"}},
+          "gaps": {"type": "array"},
+          "recommended_order": {},
+          "order_reason": {"type": "string"},
+          "submodules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "migration_status"],
+              "properties": {
+                "id": {"type": "string"},
+                "title": {"type": "string"},
+                "source_files": {"type": "array", "items": {"type": "string"}},
+                "spec_path": {"type": "string"},
+                "entry_method": {"type": "string"},
+                "migration_status": {"type": "string"},
+                "mock_reason": {"type": "string"},
+                "gaps": {"type": "array"},
+                "recommended_order": {},
+                "order_reason": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

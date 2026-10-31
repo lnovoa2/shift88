@@ -1,0 +1,41 @@
+version: 1.0
+title: Fix
+description: >
+  Applies minimal scoped fixes for concrete validator defects.
+
+parameters:
+  - key: module
+    input_type: string
+    description: "Module name"
+    requirement: required
+  - key: submodule
+    input_type: string
+    description: "Submodule name"
+    requirement: required
+
+prompt: |
+  ## CodeGraph Impact Before Editing
+
+  1. Read `defect-report.md` and `submodule-task-pack.md`.
+  2. Before touching any file, call `mcp__codegraph_target__codegraph_node` (arg `symbol`) on the defective class and on the defective method to map their callers/callees: all files that must be checked or updated together with the fix.
+  3. If you need the call path between two symbols: use `mcp__codegraph_target__codegraph_trace` (args `from`, `to`).
+  4. Never change a public API or shared symbol without first verifying all its callers; otherwise the fix produces new defects.
+  5. If those callers fall outside the allowed scope: record a `SCOPE_BLOCKER` before writing any code.
+
+  ## Fix Process
+
+  1. Understand the failing evidence.
+  2. Identify the smallest correction.
+  3. Apply it in the correct layer.
+  4. Run quick validation.
+  5. Run targeted revalidation from the defect report.
+
+  - Leave full closure to the validator unless the defect is global/build-wide.
+  - Never create database migration/DDL/seed artifacts or synthetic in-memory DB fixtures unless explicitly approved.
+  - Never hide failures by disabling tests unless the validator classified them as invalid under policy.
+
+  ## Target-Stack Fix Directives
+
+  Apply the selected target stack's fix directives:
+
+  {{ target_stack_fix_directives }}

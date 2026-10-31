@@ -1,0 +1,19 @@
+{
+  "name": "cli:state",
+  "kind": "cli",
+  "description": "Print the current engine state (status, phase, module, submodule, run id) from state/current.json.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg state",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Read-only. The dashboard renders the same state through GET /api/state and the aggregate GET /api/overview (status pill, progress ring, scope).",
+      "realCommand": "./mg state"
+    },
+    {
+      "action": "goto",
+      "url": "#/overview"
+    }
+  ]
+}

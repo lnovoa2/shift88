@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "codegraph_legacy": {
+      "command": "sh",
+      "args": ["scripts/codegraph_mcp.sh", "legacy"]
+    },
+    "codegraph_target": {
+      "command": "sh",
+      "args": ["scripts/codegraph_mcp.sh", "target"]
+    }
+  }
+}

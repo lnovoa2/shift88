@@ -1,0 +1,29 @@
+{
+  "name": "auto:configure-artefact-storage",
+  "kind": "ui",
+  "description": "Setup -> Artefacts: choose the S3 bucket and region where specs, reports and logs are uploaded after each submodule.",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "#/setup/artefacts"
+    },
+    {
+      "action": "wait",
+      "ms": 800
+    },
+    {
+      "action": "fill",
+      "selector": "#pfS3Bucket",
+      "value": "sem-artefacts-demo"
+    },
+    {
+      "action": "fill",
+      "selector": "#pfS3Region",
+      "value": ""
+    },
+    {
+      "action": "click",
+      "selector": "#pfS3SaveBtn"
+    }
+  ]
+}

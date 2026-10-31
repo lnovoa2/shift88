@@ -1,0 +1,19 @@
+{
+  "name": "cli:modules",
+  "kind": "cli",
+  "description": "List detected modules/submodules from input/documentation (plan preview, no execution).",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg modules",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Read-only. The dashboard shows the same list through GET /api/modules, populating the Module/Submodule selects and the Overview progress ring total.",
+      "realCommand": "./mg modules"
+    },
+    {
+      "action": "goto",
+      "url": "#/overview"
+    }
+  ]
+}

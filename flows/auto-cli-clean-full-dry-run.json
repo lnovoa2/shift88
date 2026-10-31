@@ -1,0 +1,19 @@
+{
+  "name": "cli:clean-full-dry-run",
+  "kind": "cli",
+  "description": "Preview `mg clean --full` (everything in --generated-only/--output-only plus obsolete source wrappers, unused validators/workflows and unwired CI files).",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg clean --full --dry-run",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Like `mg clean --generated-only` but reaches further (obsolete schemas/workflows/wrappers). The dashboard reloads and the cleared traces appear under History.",
+      "realCommand": "./mg clean --full"
+    },
+    {
+      "action": "goto",
+      "url": "#/history"
+    }
+  ]
+}

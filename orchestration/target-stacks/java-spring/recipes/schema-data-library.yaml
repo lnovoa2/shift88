@@ -1,0 +1,49 @@
+version: 1.0
+id: schema-data-library
+title: Schema data library (stack pre-migration)
+purpose: >
+  Prompt of the stack pre-migration task `schema-data-libraries`
+  (scripts/stack_pre_migration.py). It runs before any submodule is migrated
+  and generates the complete data library of one schema evidenced by DDL in
+  input/db; the orchestrator builds it, checks completeness and copies it to
+  input/libs, where every submodule reuses it (schema-data-library-policy),
+  keeping its sources under the generated output for the output repository.
+
+prompt: |
+  # Stack pre-migration task: {{ task_title }}
+
+  Generate the complete data library `{{ unit_name }}` of database schema `{{ unit_label }}` ({{ object_counts }}).
+  It is not a submodule task: map the whole schema, not only what one functionality uses.
+  The orchestrator then runs `{{ validate_command }}` in `{{ staging_dir }}`, checks that every TABLE and VIEW is mapped or recorded as a gap, and copies the project to `{{ promote_dir }}` (the sources stay in `{{ staging_dir }}` and are published with the migrated code); submodules reuse it by Maven coordinates and never change it.
+
+  ## Inputs
+
+  DDL evidence (the only schema source; read the statements of this schema fully):
+  {{ evidence_files }}
+
+  Detected objects (every TABLE and VIEW must end mapped or recorded as a `{{ gap_marker }}` gap):
+  {{ objects }}
+
+  Skills to read and apply (data library content, entity mapping, key generation, versions):
+  {{ skills }}
+
+  Backend group, root package and versions: `{{ project_config_path }}` overrides the stack definition.
+
+  ## Checklist
+
+  - [ ] Write only under `{{ staging_dir }}`: one standalone Maven/JAR project with its own `pom.xml`; never a module of an aggregator `pom.xml` and never under `data-libraries/`.
+  - [ ] `pom.xml`: groupId the backend group, artifactId `{{ unit_name }}`, packaging jar, the project version (else `1.0.0`), the stack Spring Boot and Java versions; `spring-boot-starter-data-jpa` compile, Lombok provided; no JDBC driver.
+  - [ ] Packages `<group>.data.{{ unit_package }}.entity` and `<group>.data.{{ unit_package }}.repository`.
+  - [ ] One entity per TABLE: literal `@Table(name = "<TABLE>", schema = "{{ unit_label }}")`, exact `@Column` names, types, nullability, length and precision from the DDL; `@Id`, `@EmbeddedId` or `@IdClass` from the evidenced primary key.
+  - [ ] One read-only entity per VIEW: Hibernate `@Immutable`, literal `@Table(name = "<VIEW>", schema = "{{ unit_label }}")`, `@Id` on an evidenced unique key.
+  - [ ] Key generation per `jpa-persistence-policy` sequence_rules: sequence-fed keys with exact `@SequenceGenerator` (name, schema, allocationSize = INCREMENT BY), identity columns with IDENTITY, no generator on application-assigned, natural or composite keys.
+  - [ ] Foreign keys: plain columns, or LAZY associations only when the DDL declares the constraint; never invent associations, columns or keys.
+  - [ ] One repository per entity in `.repository` extending `JpaRepository<Entity, Id>`, without custom queries.
+  - [ ] One `@AutoConfiguration` + `@AutoConfigureOrder(Ordered.HIGHEST_PRECEDENCE)` + `@AutoConfigurationPackage(basePackageClasses = ...)` class listed in `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
+  - [ ] Never: DataSource, EntityManagerFactory or transaction manager beans, application properties, services, adapters, controllers, Flyway/DDL, `@EnableJpaRepositories`, `@EntityScan`, `@SpringBootApplication`.
+  - [ ] Stored procedures, functions, packages and triggers stay out of the library (their adapters belong to consumers).
+  - [ ] A TABLE or VIEW without an evidenced primary, unique or approved natural key: do not map it; record it as `{{ gap_marker }}` with the reason.
+  - [ ] Write `{{ inventory_file }}` at the project root: Maven coordinates, then one row per detected object with object, kind, entity class (or `-`), key, key generation (sequence schema.name and INCREMENT BY, identity, trigger, application-assigned or natural) and status (`MAPPED`, or `{{ gap_marker }}` and reason).
+  - [ ] Write `README.md`: Maven coordinates, compile-scope dependency for consumers, queries and native SQL live in consumer repository extensions.
+  - [ ] Add any other file the skills above require for a provided library in `input/libs/<lib_id>/`.
+  - [ ] Run `mvn -B verify` in `{{ staging_dir }}` and fix it until it passes; add no tests that need a database.

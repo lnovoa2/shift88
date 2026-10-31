@@ -1,0 +1,355 @@
+policy_id: frontend_runtime_parity
+version: 1.4
+status: ACTIVE
+description: >
+  Prevents migrated frontends from being only source-complete while visually or
+  functionally divergent at runtime. This policy is target-stack agnostic: it
+  defines generic migration rules for runtime parity, visual fidelity, data
+  rendering and platform capability validation. Target-specific recipes may
+  instantiate these rules, but this common skill must not encode concrete
+  framework, toolkit or platform implementation details.
+
+applies_to:
+  - analyst
+  - frontend
+  - validator
+
+scope_boundaries:
+  target_agnostic_only: >
+    Keep this common policy about intent, contracts, evidence and defect classes.
+    Do not add framework-specific widgets, packages, commands or code patterns
+    here. Put stack-specific mechanics in target-stack directives or generated
+    project conventions.
+
+activation:
+  use_when_any:
+    - A task creates, migrates or modifies frontend screens, routes, shell,
+      layout, user-visible text, state binding, component rendering or UI tests.
+    - A frontend flow depends on hardware, native integration, browser/runtime
+      APIs, desktop services, permissions, external packages or platform
+      services.
+    - Validator, runtime inspection or user feedback reports visual mismatch,
+      missing data, clipped content, overflow, broken navigation or unsupported
+      platform behavior.
+  skip_when_all:
+    - The task is backend-only, persistence-only, infrastructure-only,
+      documentation-only or generated metadata-only.
+    - No user-visible frontend surface, runtime dependency or UI test is
+      changed.
+  activation_note: >
+    Apply the smallest evidence profile that can prove the affected risk. Do
+    not run broad visual comparison, screenshot sweeps or full frontend runtime
+    checks for unrelated modules.
+
+evidence_profiles:
+  quick:
+    use_for: >
+      Localized UI edits with no shell/routing/platform dependency impact.
+    required_evidence:
+      - targeted source analysis or compile/typecheck
+      - focused component/unit test for the touched behavior when available
+      - explicit check that no obvious overflow-prone labels or static
+        placeholders were introduced
+  targeted:
+    use_for: >
+      Screen-level edits, data-rendering changes, scrollable forms, common
+      controls, text fidelity fixes or a single platform dependency.
+    required_evidence:
+      - quick profile evidence
+      - one runtime/component render path for each affected screen or primary
+        state
+      - verification that interactive controls are visible/reachable before
+        interaction in tests
+      - platform capability check for the affected dependency only
+  full:
+    use_for: >
+      New frontend submodule closure, broad shell/navigation change, multiple
+      screens, visual parity review requested by the user, or high-risk runtime
+      dependency migration.
+    required_evidence:
+      - targeted profile evidence
+      - legacy-vs-target visual hierarchy comparison when legacy runtime
+        evidence is available
+      - dynamic data/rendering check for primary states and empty states
+      - defect records for unresolved visual, functional or platform gaps
+
+performance_policy:
+  rules:
+    - Prefer indexed context and targeted file reads before broad repository
+      scans.
+    - Reuse existing screenshots, logs and validation artifacts when they still
+      match the current code state.
+    - Limit runtime screenshots to affected screens unless the task closes a
+      full frontend submodule or the user explicitly requests a full pass.
+    - Treat pixel-perfect comparison as optional unless explicitly required;
+      prioritize hierarchy, text fidelity, data correctness, reachability and
+      absence of overflow/overlap.
+    - Stop escalation at the first profile that proves or falsifies the risk;
+      record a gap instead of running expensive checks that the environment
+      cannot support.
+
+analyst_rules:
+  runtime_parity_contract:
+    rule: >
+      For each migrated screen with a legacy counterpart, the task pack must
+      include a Runtime Parity Contract: target route/view, legacy entry point,
+      expected first-render state, required data sources, visible empty states,
+      and exact user-facing text that must be preserved. Do not treat component
+      existence as runtime equivalence.
+
+  visual_hierarchy_contract:
+    rule: >
+      Capture the legacy screen's information hierarchy: primary area, secondary
+      panels, navigation shell, repeated regions, actions, status indicators,
+      density and alignment rules. The target screen may use the target design
+      system, but it must preserve comprehension and workflow priority unless an
+      explicit redesign decision exists.
+
+  layout_width_alignment_contract:
+    rule: >
+      Identify whether the legacy frontend has a common content width, page
+      gutter, central column, card inset or repeated alignment grid. Record that
+      as a cross-screen layout contract and require migrated screens in the same
+      shell to share the same maximum content width, horizontal padding and
+      start alignment unless a screen-specific exception is documented.
+
+  color_system_contract:
+    rule: >
+      Extract the legacy semantic color system from source tokens, design files,
+      runtime styles or screenshots before tuning individual screens. Record
+      surface, card, inner-card, border, primary text, muted text, accent,
+      hover/action, success, alert and domain-state colors. Migrated screens
+      must consume the generated design tokens instead of ad hoc local colors.
+
+  platform_capability_inventory:
+    rule: >
+      When the target frontend uses hardware, native desktop integrations,
+      notifications, file system APIs, browser APIs, external packages or
+      platform services, record a platform capability inventory before
+      implementation. For each dependency, state supported target platforms and
+      the fallback, adapter or gap required for unsupported platforms.
+
+  deferred_integration_owner:
+    rule: >
+      If one submodule intentionally leaves a user-visible behavior as deferred,
+      the task pack for the owning downstream submodule must restate the trigger,
+      expected side effect, state owner, user-visible result and validation path.
+      A deferment is not closure; it becomes a blocking requirement when the
+      owner submodule is in scope.
+
+frontend_rules:
+  architecture_boundaries:
+    rule: >
+      Keep migration fixes layered: domain models contain data rules only;
+      application/services/adapters own external APIs, hardware, processes,
+      persistence and platform variation; UI components consume state and
+      callbacks only. Platform-specific code must be behind an adapter/service
+      boundary so it can be replaced without editing screen widgets.
+
+  common_shell_integrity:
+    rule: >
+      Screens rendered inside an application shell, router, layout or
+      orchestrator must use that shell consistently. A migrated screen must not
+      create an unrelated top-level layout primitive that changes common
+      background, safe area, navigation, overlays, spacing, menu visibility or
+      lifecycle behavior.
+
+  legacy_text_fidelity:
+    rule: >
+      Preserve legacy microcopy, labels, button text, status text, punctuation
+      and locale accents unless the task pack explicitly authorizes a copy
+      change. Any deliberate text change must be recorded as a copy decision with
+      reason and affected screen.
+
+  layout_density_and_fit:
+    rule: >
+      Match the legacy information hierarchy and density. Cards, charts, rings,
+      tables, pills, tabs, lists and action rows must have stable constraints and
+      must not rely on unconstrained horizontal layout for long labels. Use the
+      target framework's wrapping, flexible sizing, ellipsis, internal scroll or
+      responsive layout primitives where needed; page-level horizontal overflow
+      is a defect.
+
+  cross_screen_width_alignment:
+    rule: >
+      Screens belonging to the same application area must not drift in content
+      width, gutters or title/card alignment. If one screen uses a constrained
+      content container or centered layout, sibling screens must reuse the same
+      layout token or helper. Mixing arbitrary per-screen max widths is a visual
+      parity defect.
+
+  semantic_color_fidelity:
+    rule: >
+      Preserve the legacy semantic palette through centralized tokens. Do not
+      fix color mismatches by hardcoding one-off values in screens. If a target
+      design system remaps colors, map by semantic role and verify high-use
+      surfaces and domain states use the same role consistently across screens.
+
+  data_rendering_integrity:
+    rule: >
+      A migrated screen is incomplete if it renders static placeholders while
+      the legacy screen shows live state, persisted state, computed schedules,
+      progress or server-derived values. Verify state propagation from
+      persistence/service/API/orchestrator into the rendered component, including
+      initial load, refresh/update and empty-state paths.
+
+  dependency_adapter_required:
+    rule: >
+      Do not call an external package, native integration or platform API from UI
+      or core flow until target-platform support is verified. Unsupported calls
+      must be behind adapters with a tested fallback, explicit user-facing error
+      or documented gap. Silent no-op behavior is a defect.
+
+  runtime_dependency_isolation:
+    rule: >
+      Frontend runtime features that invoke external interpreters, helper
+      processes, native tools or hardware probes must not depend on the ambient
+      machine environment. Resolve them through a reproducible local environment,
+      explicit executable setting or dependency manifest, and validate the exact
+      runtime used by the generated application before declaring parity.
+
+  test_real_interaction_paths:
+    rule: >
+      Component tests must interact with the UI the way the runtime can: scroll
+      to offscreen controls, wait for async state, exercise routed/shelled
+      screens through the common layout, and fail on overflow/overlap when the
+      target test framework exposes those signals.
+
+  state_effect_parity:
+    rule: >
+      For every migrated user setting, action or completion callback, implement
+      the same downstream state effects as the legacy flow: persistence, service
+      lifecycle, status indicators, cached views, retries and navigation side
+      effects. Saving a value or rendering a control is not sufficient when the
+      legacy behavior also starts, stops, restarts or refreshes a runtime service.
+
+validator_checks:
+  - id: FRP-VAL-001
+    check: >
+      Run or inspect the generated app in the target runtime and verify every
+      migrated screen renders inside the common shell with the expected first
+      visible state. Source compilation alone is insufficient.
+    failure_action: defect
+
+  - id: FRP-VAL-002
+    check: >
+      For screen/component scope, execute tests or runtime checks that fail on
+      layout overflow, text overlap or clipped primary actions. For scrollable
+      screens, tests must scroll or otherwise make controls visible before
+      interacting; offscreen interactions are invalid evidence.
+    failure_action: defect
+
+  - id: FRP-VAL-003
+    check: >
+      For targeted/full evidence profiles, compare generated runtime evidence
+      with the legacy screen for layout hierarchy, alignment, design tokens,
+      visible text and populated data when legacy runtime evidence is available.
+      Record every visual/functional mismatch as a defect when it affects
+      comprehension or primary workflows.
+    failure_action: defect
+
+  - id: FRP-VAL-004
+    check: >
+      Verify each external/native/platform dependency used by the screen supports
+      the required target runtime. Unsupported platform calls must be behind
+      adapters with a tested fallback or recorded gap.
+    failure_action: defect
+
+  - id: FRP-VAL-005
+    check: >
+      Verify user-facing labels/status messages on migrated screens match the
+      Runtime Parity Contract or screen blueprint. Unapproved paraphrases are a
+      fidelity defect.
+    failure_action: defect
+
+  - id: FRP-VAL-006
+    check: >
+      Verify migrated screens render dynamic data from the expected source. A
+      passing empty/static render is not valid unless the source evidence proves
+      the legacy screen also renders that state.
+    failure_action: defect
+
+  - id: FRP-VAL-007
+    check: >
+      Verify sibling screens in the same shell share the recorded content width,
+      gutters, title alignment and card alignment. Per-screen arbitrary widths
+      require a documented exception.
+    failure_action: defect
+
+  - id: FRP-VAL-008
+    check: >
+      Verify the target palette was derived from legacy semantic roles and that
+      screens consume centralized tokens for repeated surfaces, states and text.
+      Local one-off color drift is a visual fidelity defect.
+    failure_action: defect
+
+  - id: FRP-VAL-009
+    check: >
+      For settings, actions and completion callbacks, compare the legacy
+      downstream effects against the migrated flow. Verify that the control or
+      callback not only persists state, but also updates services, dashboard or
+      status UI, retries and navigation where the legacy flow did.
+    failure_action: defect
+
+gap_records:
+  prefix: FRP-GAP
+  examples:
+    - UNSUPPORTED_PLATFORM_DEPENDENCY
+    - MISSING_RUNTIME_SCREENSHOT
+    - LEGACY_TEXT_UNRESOLVED
+    - DATA_RENDERING_NOT_PROVEN
+    - HARDWARE_INTEGRATION_UNAVAILABLE
+    - COMMON_SHELL_MISMATCH
+    - SEMANTIC_COLOR_DRIFT
+    - LAYOUT_WIDTH_DRIFT
+    - DEFERRED_INTEGRATION_NOT_REOPENED
+    - STATE_EFFECT_NOT_PROPAGATED
+checklist:
+  when: "A task creates, migrates or modifies frontend screens, routes, shell, layout, user-visible text, state binding, component rendering or UI tests; a frontend flow depends on hardware, native integration, browser/runtime APIs, desktop services, permissions, external packages or platform services; or validation, runtime inspection or user feedback reports visual mismatch, missing data, clipped content, overflow, broken navigation or unsupported platform behavior. Skip when the task is backend-only, persistence-only, infrastructure-only, documentation-only or generated-metadata-only and changes no user-visible surface, runtime dependency or UI test."
+  analyst:
+    - "Keep this policy target-agnostic: never record framework-specific widgets, packages, commands or code patterns from it; put stack mechanics in target-stack directives or generated project conventions."
+    - "For each migrated screen with a legacy counterpart, add a Runtime Parity Contract: target route/view, legacy entry point, expected first-render state, required data sources, visible empty states and exact user-facing text to preserve."
+    - "Never treat component existence as runtime equivalence."
+    - "Capture the legacy visual hierarchy: primary area, secondary panels, navigation shell, repeated regions, actions, status indicators, density and alignment rules; require comprehension and workflow priority preserved unless an explicit redesign decision exists."
+    - "Record a cross-screen layout contract (common content width, page gutter, central column, card inset or alignment grid); require screens in the same shell to share maximum content width, horizontal padding and start alignment unless a screen-specific exception is documented."
+    - "Extract the legacy semantic color system (source tokens, design files, runtime styles or screenshots) before tuning screens: surface, card, inner-card, border, primary text, muted text, accent, hover/action, success, alert and domain-state colors; require generated design tokens instead of ad hoc local colors."
+    - "If the frontend uses hardware, native desktop integrations, notifications, file system APIs, browser APIs, external packages or platform services: record a platform capability inventory with supported target platforms and the fallback, adapter or gap for unsupported platforms."
+    - "If a submodule defers a user-visible behavior: the owning downstream task pack must restate trigger, expected side effect, state owner, user-visible result and validation path; a deferment is not closure and becomes blocking when the owner submodule is in scope."
+    - "Select the smallest evidence profile that proves the risk: quick (localized UI edits without shell/routing/platform impact), targeted (screen-level, data-rendering, scrollable forms, common controls, text fidelity, one platform dependency) or full (new frontend submodule closure, broad shell/navigation change, multiple screens, requested visual parity review, high-risk runtime dependency)."
+    - "Use gap ids with prefix FRP-GAP (e.g. UNSUPPORTED_PLATFORM_DEPENDENCY, MISSING_RUNTIME_SCREENSHOT, LEGACY_TEXT_UNRESOLVED, DATA_RENDERING_NOT_PROVEN, HARDWARE_INTEGRATION_UNAVAILABLE, COMMON_SHELL_MISMATCH, SEMANTIC_COLOR_DRIFT, LAYOUT_WIDTH_DRIFT, DEFERRED_INTEGRATION_NOT_REOPENED, STATE_EFFECT_NOT_PROPAGATED)."
+  frontend:
+    - "Keep layers: domain models hold data rules only; application/services/adapters own external APIs, hardware, processes, persistence and platform variation; UI components consume state and callbacks only."
+    - "Put platform-specific code behind an adapter/service boundary so it can be replaced without editing screen widgets."
+    - "Render screens inside the existing application shell, router, layout or orchestrator; never create an unrelated top-level layout primitive that changes common background, safe area, navigation, overlays, spacing, menu visibility or lifecycle behavior."
+    - "Preserve legacy microcopy, labels, button text, status text, punctuation and locale accents unless the task pack authorizes a copy change; record each deliberate change as a copy decision with reason and affected screen."
+    - "Match legacy hierarchy and density; give cards, charts, rings, tables, pills, tabs, lists and action rows stable constraints; never rely on unconstrained horizontal layout for long labels."
+    - "Use the target framework's wrapping, flexible sizing, ellipsis, internal scroll or responsive primitives; page-level horizontal overflow is a defect."
+    - "Reuse the same layout token or helper for content width, gutters and title/card alignment across sibling screens in the same area; never mix arbitrary per-screen max widths."
+    - "Preserve the legacy semantic palette through centralized tokens; never hardcode one-off colors in screens; if the design system remaps colors, map by semantic role consistently across screens."
+    - "Never render static placeholders where the legacy screen shows live, persisted, computed, progress or server-derived values; verify state propagation from persistence/service/API/orchestrator to the component for initial load, refresh/update and empty states."
+    - "Never call an external package, native integration or platform API from UI or core flow until target-platform support is verified; put unsupported calls behind adapters with a tested fallback, explicit user-facing error or documented gap; silent no-op is a defect."
+    - "Resolve external interpreters, helper processes, native tools or hardware probes through a reproducible local environment, explicit executable setting or dependency manifest, never the ambient machine; validate the exact runtime used before declaring parity."
+    - "Write component tests that scroll to offscreen controls, wait for async state, exercise routed/shelled screens through the common layout, and fail on overflow/overlap when the framework exposes those signals."
+    - "Implement the same downstream effects as legacy for every setting, action and completion callback: persistence, service lifecycle (start/stop/restart/refresh), status indicators, cached views, retries and navigation side effects."
+    - "Collect only the evidence profile in scope: quick (source analysis or compile/typecheck, focused component test, no overflow-prone labels or static placeholders); targeted (quick plus one runtime/render path per affected screen, visible/reachable controls before interaction, affected platform capability check); full (targeted plus legacy-vs-target hierarchy comparison, dynamic data and empty-state check, defect records for unresolved gaps)."
+    - "Prefer indexed context and targeted reads; reuse still-valid screenshots, logs and validation artifacts; limit screenshots to affected screens unless closing a full submodule or the user requests a full pass."
+    - "Treat pixel-perfect comparison as optional unless required; prioritize hierarchy, text fidelity, data correctness, reachability and absence of overflow/overlap; stop at the first profile that proves or falsifies the risk and record a gap instead of unsupported expensive checks."
+  validator:
+    - "FRP-VAL-001: run or inspect the app in the target runtime; every migrated screen renders inside the common shell with the expected first visible state; source compilation alone is insufficient; failure is a defect."
+    - "FRP-VAL-002: for screen/component scope, run tests or runtime checks that fail on layout overflow, text overlap or clipped primary actions; scrollable-screen tests must make controls visible before interacting; offscreen interactions are invalid evidence; failure is a defect."
+    - "FRP-VAL-003: for targeted/full profiles, compare runtime evidence with the legacy screen (layout hierarchy, alignment, design tokens, visible text, populated data) when legacy runtime evidence exists; record every mismatch affecting comprehension or primary workflows as a defect."
+    - "FRP-VAL-004: verify each external/native/platform dependency supports the required target runtime; unsupported calls must sit behind adapters with a tested fallback or recorded gap; failure is a defect."
+    - "FRP-VAL-005: verify labels and status messages match the Runtime Parity Contract or screen blueprint; unapproved paraphrases are a fidelity defect."
+    - "FRP-VAL-006: verify screens render dynamic data from the expected source; an empty/static render passes only if source evidence proves the legacy screen renders that state; failure is a defect."
+    - "FRP-VAL-007: verify sibling screens in the same shell share recorded content width, gutters, title alignment and card alignment; per-screen arbitrary widths need a documented exception; failure is a defect."
+    - "FRP-VAL-008: verify the palette derives from legacy semantic roles and screens consume centralized tokens for repeated surfaces, states and text; local one-off color drift is a visual fidelity defect."
+    - "FRP-VAL-009: for settings, actions and completion callbacks, compare legacy downstream effects with the migrated flow: persisted state plus services, dashboard or status UI, retries and navigation; missing effects are a defect."
+    - "Apply the smallest evidence profile that proves the risk; never run broad visual comparison, screenshot sweeps or full runtime checks for unrelated modules; treat pixel-perfect comparison as optional unless explicitly required."
+    - "Record unresolved gaps with prefix FRP-GAP (e.g. UNSUPPORTED_PLATFORM_DEPENDENCY, MISSING_RUNTIME_SCREENSHOT, LEGACY_TEXT_UNRESOLVED, DATA_RENDERING_NOT_PROVEN, HARDWARE_INTEGRATION_UNAVAILABLE, COMMON_SHELL_MISMATCH, SEMANTIC_COLOR_DRIFT, LAYOUT_WIDTH_DRIFT, DEFERRED_INTEGRATION_NOT_REOPENED, STATE_EFFECT_NOT_PROPAGATED)."
+    - "Treat a deferred user-visible behavior as blocking when its owner submodule is in scope; a deferment is not closure."
+  fix:
+    - "Fix FRP defects in the correct layer: data rules in domain models; external APIs, hardware, processes, persistence and platform variation in services/adapters; UI components consume state and callbacks only."
+    - "Restore common shell usage, legacy text (unless a recorded copy decision exists), stable layout constraints, shared width/gutter tokens and centralized semantic color tokens; never hardcode one-off colors or widths."
+    - "Replace static placeholders with real state propagation and implement missing downstream state effects (persistence, service lifecycle, status UI, cached views, retries, navigation)."
+    - "Put unsupported platform calls behind adapters with a tested fallback, explicit user-facing error or documented gap; never leave a silent no-op."
+    - "Make tests scroll to offscreen controls, wait for async state, use the common layout and fail on overflow/overlap; never use offscreen interactions as evidence."

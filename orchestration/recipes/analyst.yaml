@@ -1,0 +1,180 @@
+version: 1.0
+title: Analyst
+description: >
+  Prepares one integrated submodule-task-pack.md for the selected module/submodule.
+  The task pack is the operational contract for backend, frontend, validator and fix.
+
+parameters:
+  - key: module
+    input_type: string
+    description: "Module name"
+    requirement: required
+  - key: submodule
+    input_type: string
+    description: "Submodule name"
+    requirement: required
+
+prompt: |
+  ## Run Context
+
+  - Selected target stack: `{{ target_stack }}` (language: {{ target_stack_language }}; platforms: {{ target_stack_platforms }}).
+  - Target architecture: {{ target_stack_architecture }}
+  - Architecture configuration: mode={{ target_architecture_mode }}, selected={{ target_architecture_selected }}, decision source={{ target_architecture_decision }}.
+  - Effective stack precedence: {{ target_stack_precedence }}
+  - Applicable validator contracts:
+  {{ target_stack_validators }}
+
+  Available skills files for the selected target stack (`{{ target_stack }}`):
+  {{ target_stack_skills_catalog }}
+
+  ## Steps
+
+  1. Read `project.config.json` first for project coordinates, application identity and the active target-stack id.
+  2. Read `{{ doc_spec_path }}` and use it as the source of the submodule's business logic.
+  3. Apply the Input Coherence Gate: confirm the technology family implied by the legacy documentation and the technology family of `{{ legacy_code_root }}/**` describe the same source system. If they belong to incompatible technology groups: set status `BLOCKED`, emit the blocker report under `.migration-reports/`, and stop.
+  4. Query `codegraph_target` before proposing any new target component; query `codegraph_legacy` whenever you need to contrast the documentation with the source, resolve dependencies or clarify any doubt.
+  5. If the selected submodule has frontend scope and `project.config.json -> legacy.ui` declares screen evidence: execute `orchestration/skills/screen-analysis-procedure.yaml` in this run (screen extraction is not a separate agent), generate or refresh `screen-blueprint.md` and `screen-nav-tree.md` before the task pack, and use them as the Screen Layout Contract.
+  6. If the scope is console, batch, scheduled, service-only, integration-only or has no screen: apply `orchestration/skills/no-legacy-ui-policy.yaml` and include the `New UI Decision` and concrete frontend scope in this first task pack; never rely on launcher re-enforcement.
+     - Legacy UI component sources (custom tags, server-side markup renderers, view helpers, markup templates) are UI scope even without declared screens: assign `frontend` or `both` per `source-stack-artifact-policy` `legacy_ui_component_sources`.
+  7. Apply `orchestration/skills/target-framework-idiom-policy.yaml`: add the `Framework mapping` section and list that skill as required in `applicable_skills` for backend, frontend, validator and fix when affected.
+  8. Select skills per agent and write the task pack with every section of `Required Task Pack Sections`.
+
+  ## Output
+
+  Generate exactly one primary artifact:
+
+    {{ spec_output_dir }}/submodule-task-pack.md
+
+  When integrated screen analysis applies, generate or update these supporting artifacts before the task pack:
+
+    {{ spec_output_dir }}/screen-blueprint.md
+    output/generated/specs/screen-nav-tree.md
+
+  ## Assignment
+
+  - `backend`: server-side logic, persistence, services, APIs and configuration.
+  - `frontend`: user-facing UI units (screens, components, navigation, forms).
+  - `both`: real UI+service coupling that cannot be split safely.
+  - If backend/API contracts are missing: use `PENDING_CONTRACT` or `PROPOSED_CONTRACT` records in `output/generated/deferred-contract-reviews.jsonl`.
+  - If `frontend.background_process_ui.enabled` is true: never defer background-process UI decisions.
+
+  ## Target-Stack Planning Directives
+
+  Apply the persistence, contract, external-integration and packaging planning directives of the selected target stack:
+
+  {{ target_stack_analyst_directives }}
+
+  ## Required Task Pack Sections
+
+  Include every section; verify each one before finishing:
+
+  - [ ] Identification.
+  - [ ] `Naming Map` table: `legacy name | kind | target name (English) | path`.
+  - [ ] Project configuration.
+  - [ ] Assignment (`backend`, `frontend` or `both`).
+  - [ ] Evidence/confidence (`CONFIRMED`, `INFERRED`, `NEEDS_REVIEW`, `UNKNOWN`, `BLOCKED`).
+  - [ ] Existing target implementation context (from `codegraph_target`).
+  - [ ] Requirements.
+  - [ ] Acceptance criteria.
+  - [ ] Implementation tasks.
+  - [ ] `Framework mapping` (legacy mechanism -> target framework equivalent).
+  - [ ] `Library decisions`: per legacy library consumed, the target-stack equivalent, removal, or small implementation inside the migrated library, with exact `groupId`, `artifactId`, `version` and API evidence. Write it under a `## Library decisions` heading; if the Scope Manifest plans a `pom.xml`, the orchestrator rejects the pack when a legacy library declared by the legacy root `pom.xml` has no entry.
+  - [ ] `dependency_changes` when a manifest is in `modify_files`: coordinates, version source, scope, justifying requirement.
+  - [ ] `Scope Manifest` (exact YAML below), placed before the ledger.
+  - [ ] `Applicable Skills` (exact YAML below), placed after `Scope Manifest`.
+  - [ ] Sections required by each applicable skill checklist (e.g. `Screen Layout Contract`, `New UI Decision`, `External Service ACL`, database evidence and source-stack artifact decisions).
+  - [ ] Deliverables ledger.
+  - [ ] Requirement-to-test matrix.
+  - [ ] Test oracles.
+  - [ ] Fixtures/preconditions/cleanup.
+  - [ ] Validation commands (`working_dir` + `command`).
+  - [ ] Pass/warning/failure/blocked rules.
+  - [ ] Gaps.
+  - [ ] Revalidation triggers.
+
+  Include this exact `Scope Manifest` before the ledger:
+
+  ```yaml
+  scope_manifest:
+    assigned_agent: backend|frontend|both
+    deferred_final_db_migration_phase: false
+    new_files:
+      backend: []
+      frontend: []
+      contracts: []
+      fixtures: []
+    modify_files:
+      backend: []
+      frontend: []
+      contracts: []
+      fixtures: []
+    forbidden_files: []
+    optional_files: []
+    out_of_scope: []
+    completion_scope: complete
+    deferred_work: []
+  ```
+
+  Include this exact `Applicable Skills` structure after `Scope Manifest`:
+
+  ```yaml
+  applicable_skills:
+    backend:
+      required: []
+      conditional:
+        - skill: orchestration/skills/example-policy.yaml
+          activate_when: Exact trigger that makes the rule mandatory.
+      omitted:
+        - skill: orchestration/skills/example-policy.yaml
+          reason: Why this rule is not relevant for this submodule.
+    frontend:
+      required: []
+      conditional: []
+      omitted: []
+    validator:
+      required:
+        - orchestration/skills/verification-execution-policy.yaml
+      conditional: []
+      omitted: []
+  ```
+
+  - Agents treat `applicable_skills.<agent>.required` as the initial skills set.
+  - If an implementation agent detects evidence that activates a conditional or omitted skill: it loads that skill and records a compact `SKILLS_ESCALATION` note with the trigger and affected files.
+
+  ## Tests
+
+  - Use the minimum sufficient evidence.
+  - Follow `orchestration/skills/risk-based-test-policy.yaml` (its analyst items are in the SKILL CHECKLISTS block).
+  - Give every mandatory automated test risk_category, risk_level, independent_oracle and rationale; `automation_required: true` alone is invalid.
+  - Take stack-specific mandatory/forbidden test types from the Target-Stack Planning Directives above.
+  - Never require real databases, staging, corporate network, credentials or external services as automated local evidence; mark them `manual`/`deferred` with owner and environment.
+  - Write validation commands with `working_dir` and `command` appropriate to the selected target stack (concrete build/test commands come from the stack's validators and planning directives).
+
+  ## Split Thresholds
+
+  Split the pack when any condition applies:
+
+  - more than one independent functional family;
+  - `both` with more than one screen or endpoint group;
+  - more than 12 backend tasks;
+  - more than 6 frontend tasks;
+  - more than 25 mandatory artifacts;
+  - more than 4 new/reopened HTTP contracts;
+  - full frontend plus persistent backend plus API contract plus both-stack tests in one submodule.
+
+  If you split: set `completion_scope: partial` and list every remaining target artifact of this submodule in `deferred_work` (target path and legacy source); the orchestrator re-runs this submodule from the analyst for them.
+
+  `out_of_scope` accepts only:
+
+  - work owned by another existing submodule (write its exact title);
+  - work blocked only by external evidence absent from `input/**` (gap, owner, revalidation trigger);
+  - legacy constructs removed or replaced by a target-native mechanism (not target work).
+
+  Never defer work to a "successor", "next", "future" or "follow-up" pack in `out_of_scope`; no submodule owns it.
+  `scope_manifest` must be valid YAML: quote every value that contains `: ` or ` #`.
+
+  ## Architecture Decision
+
+  - Architecture decision: mode={{ target_architecture_mode }}, selected={{ target_architecture_selected }}, source={{ target_architecture_decision }}.
+  - Select and justify the architecture in the task pack from evidence.
+  - Never force a reusable stack architecture.

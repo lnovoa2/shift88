@@ -1,0 +1,36 @@
+# Log rotation policy for the sem image (copied to /app/logrotate.sem and run by
+# `mg logs --rotate`). install.sh renders a host copy per user into
+# /etc/logrotate.d/sem-<user>, replacing /app/output with the user's workspace.
+# Run logs (live.log, the raw agent log launcher.log, events.jsonl...) live in
+# output/logs/runs/<run_id>/.
+/app/output/logs/runs/*/*.log /app/output/logs/runs/*/*/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+
+/app/output/logs/runs/*/*.jsonl {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}
+
+# Per module/submodule logs accumulate across runs (tracing.set_live_log_scope).
+/app/output/logs/modules/*/*.log /app/output/logs/modules/*/*/*.log {
+    weekly
+    maxsize 50M
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

@@ -1,0 +1,52 @@
+name: shift88
+
+# Standalone compose: runs a prebuilt image, no repository checkout required.
+#   1. Copy this file and .env.example (as .env.local) into an empty folder.
+#   2. Set SEM_IMAGE (e.g. ghcr.io/<org>/sem:<tag>) and COPILOT_GITHUB_TOKEN in .env.local.
+#   3. docker compose -f docker-compose.user.yml --env-file .env.local up -d
+# The image already ships the default runtime and project configuration.
+# Data lives under ./data next to this file.
+
+services:
+  mg:
+    image: ${SEM_IMAGE:?Set SEM_IMAGE in .env.local (image to run)}
+    pull_policy: always
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      SEM_IN_CONTAINER: "1"
+      SEM_PROJECT_ROOT: /app
+      SHIFT88_STACK_IMPORT_ROOTS: /stack-imports
+      MG_DASHBOARD_PORT: ${MG_DASHBOARD_PORT:-8080}
+      MG_DASHBOARD_BIND: 0.0.0.0
+      HOME: /home/sem
+    ports:
+      - "127.0.0.1:${MG_DASHBOARD_PORT:-8080}:${MG_DASHBOARD_PORT:-8080}"
+    volumes:
+      - ./data/input:/app/input
+      - ./data/output:/app/output
+      - ./data/codegraph:/app/pre-migration/codegraph
+      # Persist generated/imported stacks across container or pod replacement.
+      - ${MG_STACKS_DIR:-./data/target-stacks}:/app/orchestration/target-stacks:rw
+      - ${MG_STACK_IMPORTS_DIR:-./data/stack-imports}:/stack-imports:ro
+      # Read-only SSH keys; the entrypoint copies them with strict permissions so the tool can clone over SSH.
+      - ${SSH_DIR:-~/.ssh}:/home/sem/.ssh-host:ro
+      - sem-home:/home/sem
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "7"
+    command:
+      - sh
+      - -c
+      - umask 0 && exec python /app/api/dashboard_api.py --allow-remote-bind
+
+volumes:
+  sem-home:

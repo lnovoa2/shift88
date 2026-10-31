@@ -1,0 +1,30 @@
+version: 1
+id: java-react-conventions-policy
+title: java_react Conventions
+status: ACTIVE
+purpose: 'Stack-specific placement and README documentation of new features across the Java Spring hexagonal backend and the React feature-folder frontend that consumes approved OpenAPI contracts.'
+checklist:
+  when: 'Stack is java_react with target directory java-spring AND the task pack assigns work that adds or changes a backend capability subpackage, a persistence adapter, a JPA entity or base repository in a per-schema data library, a React feature folder consuming an approved OpenAPI contract, or a new feature entry in the target README.'
+  analyst:
+  - 'Select this skill only when the stack evidence above is present in the task pack. Record the capability subpackage name, the per-schema data library name, the approved OpenAPI contract file and version identifier, the React feature folder name, and the target README path for each assigned feature. If any of these is absent, record it as a missing input and request details; do not invent package names, contract versions, or Java, Spring, React or generator versions.'
+  - 'Confirm the task pack maps each endpoint to exactly one operation in the approved OpenAPI contract. Endpoints not declared in the contract are out of scope for this skill and must be reported as contract gaps.'
+  backend:
+  - 'Keep domain classes free of Spring, JPA and serialization annotations and imports. Place use-case logic in the application layer, outbound interfaces in the port package, and adapters in the infrastructure package, all inside the assigned capability subpackage.'
+  - 'Implement each outbound port in infrastructure as a persistence adapter that delegates to JPA entities and base repositories supplied by the per-schema data library. Do not declare @Entity classes or Spring Data repository interfaces inside a capability subpackage.'
+  - 'Implement inbound web adapters so routes, request fields, response fields and status codes match the approved OpenAPI operation. Do not add any route, field or status code the contract does not declare.'
+  - 'Add one README entry per new feature naming the capability subpackage, the ports, the adapters, the data library entities used, and the OpenAPI operationIds served.'
+  frontend:
+  - 'Place each feature in its own React feature folder containing its components, hooks and API usage. Import request and response types only from the generated client of the approved OpenAPI contract; do not hand-write duplicate DTO types.'
+  - 'Route all HTTP calls for the feature through the generated client or the approved client wrapper; do not call fetch or axios directly inside components.'
+  - 'Add a README entry per new feature listing the feature folder, the consumed operationIds and the route or screen it serves, using the same structure as the backend entry.'
+  validator:
+  - 'Fail when any file in a domain package imports org.springframework, jakarta.persistence or Jackson annotations. Evidence: matching file paths and import lines from a static text search of the domain directories. Report static-search results only; do not state that tests were run unless they were executed.'
+  - 'Fail when an @Entity class or a Spring Data repository interface is found outside the per-schema data library. Evidence: search results for the annotation and interface names, grouped by capability subpackage.'
+  - 'Fail when a backend route, request field or response field, or a frontend call, has no matching operation in the approved OpenAPI contract. Evidence: a route-to-operationId table with any unmatched rows listed.'
+  - 'Fail when a React feature folder contains a hand-written type duplicating a generated contract type, or a component calls fetch or axios directly. Evidence: search results with file and line.'
+  - 'Fail when a new feature has no README entry or the entry omits the capability subpackage, the feature folder or the operationIds. Evidence: the README section for that feature.'
+  fix:
+  - 'Move the offending class to its layer package (domain, application, port, infrastructure) or to the per-schema data library, removing framework imports from the domain; keep the public port signature unchanged.'
+  - 'Replace hand-written DTOs and direct HTTP calls with the generated contract types and approved client. If the contract lacks the needed operation, stop and report a contract gap instead of adding the endpoint.'
+  - 'Add or complete the README entry for the feature with all required fields.'
+  - 'Revalidate by re-running only the searches that failed, confirm each finding is cleared, and record the new evidence.'

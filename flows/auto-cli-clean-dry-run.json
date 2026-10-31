@@ -1,0 +1,19 @@
+{
+  "name": "cli:clean-dry-run",
+  "kind": "cli",
+  "description": "Preview what `mg clean --generated-only` would remove (generated output + preflight state) without deleting anything.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg clean --generated-only --dry-run",
+      "cwd": ".",
+      "safe": true,
+      "effect": "The real command removes output/generated (specs, reports, generated code, .migration-state) and resets preflight state, archiving per-submodule traceability to output/logs/history. The dashboard detects the workspace-epoch change, reloads, shows the archive under History and returns to 'No migration'.",
+      "realCommand": "./mg clean --generated-only"
+    },
+    {
+      "action": "goto",
+      "url": "#/history"
+    }
+  ]
+}

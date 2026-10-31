@@ -1,0 +1,55 @@
+version: 1.0
+title: External Libraries Configuration
+description: >
+  Project-level mapping of external/proprietary libraries that are out-of-scope
+  for direct migration. Keep this file generic: concrete libraries must be
+  detected from input/code, input/documentation, input/db, or supplied by a
+  project-specific override.
+
+external_libraries: {}
+
+# Project-specific example shape. Do not enable globally.
+# external_libraries:
+#   library_key:
+#     display_name: "External Library Name"
+#     status: "PENDING"
+#     type: "proprietary"        # proprietary | third_party | platform | custom
+#     original_language: "unknown"
+#     original_files: []
+#     backend_mock_interface: "IExternalLibraryAdapter"
+#     backend_mock_path: "infrastructure/adapters/external/library-key"
+#     frontend_mock_component: "ExternalLibraryMock.tsx"
+#     frontend_mock_path: "src/components/mocks/"
+#     modules_using: []
+#     expected_artifact_pattern: "[TBD]"
+#     replacement_strategy: "mock-and-report"  # native_stack | adapter | mock-and-report | blocked
+#     integration_timeline: "post-migration"
+#     notes: "Detected during analysis; requires owner validation."
+
+# ──────────────────────────────────────────────────────────────────────
+# stub_adapters: backend adapters that return stub/mock data at runtime.
+# The frontend agent reads this section to know which API modules must
+# emit a dev-toast when the endpoint responds (Rule 3 of frontend-api-client-policy.yaml).
+# ──────────────────────────────────────────────────────────────────────
+stub_adapters: []
+
+# Project-specific shape. Populate when stub adapters are detected.
+# stub_adapters:
+#   - adapter_class: "ExampleStubAdapter"          # Java class name
+#     api_module: "src/features/example/api/exampleApi.ts"  # frontend API file to instrument
+#     api_functions:                               # specific exported functions to add emitDevToast to
+#       - "fetchExampleData"
+#     description: "Returns hardcoded fixture data until real service is available."
+
+policy:
+  detection_required: true
+  analyst_actions:
+    - Detect external/proprietary libraries from imports, binaries, OCX/ActiveX, JAR/DLL references, registry/runtime dependencies, and documentation.
+    - Decide whether the final target stack can replace each dependency natively.
+    - If replacement is safe, document the target-stack replacement and evidence.
+    - If replacement is not safe or cannot be proven, create an explicit gap and PENDENCIES.md entry.
+    - Do not invent a concrete library configuration without evidence.
+  developer_actions:
+    - Implement mocks/adapters only when explicitly assigned in the task pack.
+    - Keep mocks behind development/local profiles when production behavior is unknown.
+    - Fail with NEEDS_REVIEW or BLOCKED when an unreplaced external dependency is required for correctness.

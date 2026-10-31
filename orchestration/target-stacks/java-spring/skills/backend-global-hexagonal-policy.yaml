@@ -1,0 +1,95 @@
+version: 1.0
+id: backend-global-hexagonal-policy
+title: Backend Global Hexagonal Policy
+status: ACTIVE
+
+purpose: >
+  Keep backend code maintainable with one global hexagonal structure. Business
+  capability appears as a subpackage inside each layer, not as a root package.
+
+policy:
+  default_structure: |
+    <root-package>/domain/model/<capability>/
+    <root-package>/domain/exception/<capability>/
+    <root-package>/application/usecase/<capability>/
+    <root-package>/application/service/<capability>/
+    <root-package>/port/out/<capability>/
+    <root-package>/infrastructure/web/controller/<capability>/
+    <root-package>/infrastructure/web/dto/<capability>/
+    <root-package>/infrastructure/external/<capability>/
+    <root-package>/infrastructure/persistence/{adapter,repository}/
+  capability_rule: >
+    A capability is a stable business responsibility. Do not create root packages
+    from documentation submodule names; use capability subpackages inside the
+    global layers.
+  dependency_rule: infrastructure -> application -> domain
+  centralized_data_access: >
+    JPA entities and base Spring Data repositories live in the per-schema data
+    library (schema-data-library-policy). Repository extensions and persistence
+    adapters are always centralized under infrastructure/persistence. Feature
+    ports may live under port/out/<capability>, but data access implementations
+    must not be distributed.
+  allowed_root_packages:
+    - api
+    - application
+    - config
+    - domain
+    - infrastructure
+    - port
+    - security
+    - shared
+    - validation
+    - generated
+  forbidden_root_capability_packages:
+    rule: Do not create any root package from a business capability, documentation module, documentation submodule, legacy folder, screen name, batch/job name, integration name or external system name.
+    examples: []
+  naming:
+    - lower-case package names
+    - no numeric/order prefixes from documentation
+    - capability names from domain language or approved project naming
+
+agent_behavior:
+  analyst:
+    - Do not prescribe root packages from documentation submodule names.
+    - Identify target capability only as a subpackage inside global layers.
+    - Treat data access as centralized target architecture.
+  backend:
+    - Place new backend code in the global hexagonal layers.
+    - Use capability subpackages inside each layer.
+    - Keep repository extensions and persistence adapters under centralized infrastructure/persistence; JPA entities and base repositories come from the schema data library.
+  validator:
+    - Fail new root capability packages.
+    - Fail capability-local persistence implementations.
+    - Fail packages derived mechanically from documentation numbering or submodule titles.
+checklist:
+  when: "Backend code is created, moved or validated."
+  analyst:
+    - "Never prescribe root packages from documentation submodule names."
+    - "Identify the target capability only as a subpackage inside the global layers."
+    - "Treat data access as centralized target architecture (infrastructure/persistence/{adapter,repository})."
+    - "Use the global hexagonal structure: <root-package>/domain/model/<capability>/, <root-package>/domain/exception/<capability>/, <root-package>/application/usecase/<capability>/, <root-package>/application/service/<capability>/, <root-package>/port/out/<capability>/, <root-package>/infrastructure/web/controller/<capability>/, <root-package>/infrastructure/web/dto/<capability>/, <root-package>/infrastructure/external/<capability>/, <root-package>/infrastructure/persistence/{adapter,repository}/."
+    - "Use only these root packages: api, application, config, domain, infrastructure, port, security, shared, validation, generated."
+    - "Never create a root package from a business capability, documentation module, documentation submodule, legacy folder, screen name, batch/job name, integration name or external system name."
+    - "Name packages in lower case, without numeric/order prefixes from documentation, using capability names from domain language or approved project naming."
+  backend:
+    - "Place new backend code in the global hexagonal layers."
+    - "Use capability subpackages inside each layer."
+    - "Use the global hexagonal structure: <root-package>/domain/model/<capability>/, <root-package>/domain/exception/<capability>/, <root-package>/application/usecase/<capability>/, <root-package>/application/service/<capability>/, <root-package>/port/out/<capability>/, <root-package>/infrastructure/web/controller/<capability>/, <root-package>/infrastructure/web/dto/<capability>/, <root-package>/infrastructure/external/<capability>/, <root-package>/infrastructure/persistence/{adapter,repository}/."
+    - "Treat a capability as a stable business responsibility and place it as a subpackage inside each global layer, never as a root package."
+    - "Use only these root packages: api, application, config, domain, infrastructure, port, security, shared, validation, generated."
+    - "Never create a root package from a business capability, documentation module, documentation submodule, legacy folder, screen name, batch/job name, integration name or external system name."
+    - "Keep the dependency direction infrastructure -> application -> domain."
+    - "Keep repository extensions and persistence adapters centralized under infrastructure/persistence and JPA entities/base repositories in the schema data library (`schema-data-library-policy`); feature ports may live under port/out/<capability>, but data access implementations are never distributed."
+    - "Name packages in lower case, without numeric/order prefixes from documentation, using capability names from domain language or approved project naming."
+  validator:
+    - "Fail new root capability packages."
+    - "Fail capability-local persistence implementations (repository extensions or adapters outside infrastructure/persistence, entities or base repositories outside the schema data library)."
+    - "Fail packages derived mechanically from documentation numbering or submodule titles."
+    - "Report code outside the global hexagonal structure (e.g. port/<capability> instead of port/out/<capability>), root packages outside the allowed list, dependency direction violations of infrastructure -> application -> domain, and non-lower-case package names."
+  fix:
+    - "Use the global hexagonal structure: <root-package>/domain/model/<capability>/, <root-package>/domain/exception/<capability>/, <root-package>/application/usecase/<capability>/, <root-package>/application/service/<capability>/, <root-package>/port/out/<capability>/, <root-package>/infrastructure/web/controller/<capability>/, <root-package>/infrastructure/web/dto/<capability>/, <root-package>/infrastructure/external/<capability>/, <root-package>/infrastructure/persistence/{adapter,repository}/."
+    - "Use only these root packages: api, application, config, domain, infrastructure, port, security, shared, validation, generated."
+    - "Never create a root package from a business capability, documentation module, documentation submodule, legacy folder, screen name, batch/job name, integration name or external system name."
+    - "Keep the dependency direction infrastructure -> application -> domain."
+    - "Keep repository extensions and persistence adapters centralized under infrastructure/persistence and JPA entities/base repositories in the schema data library (`schema-data-library-policy`); feature ports may live under port/out/<capability>, but data access implementations are never distributed."
+    - "Name packages in lower case, without numeric/order prefixes from documentation, using capability names from domain language or approved project naming."

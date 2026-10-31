@@ -1,0 +1,19 @@
+{
+  "name": "cli:project-show",
+  "kind": "cli",
+  "description": "Print project name/slug, output repository and S3 settings from project.config.json / runtime config.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg project show --json",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Read-only. Mirrored by GET /api/project-setup (used by the Setup wizard) and the Configuration page.",
+      "realCommand": "./mg project show --json"
+    },
+    {
+      "action": "goto",
+      "url": "#/configuration"
+    }
+  ]
+}

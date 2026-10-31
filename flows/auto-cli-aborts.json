@@ -1,0 +1,19 @@
+{
+  "name": "cli:aborts",
+  "kind": "cli",
+  "description": "List submodules that hit the fix retry limit and were aborted.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg aborts --json",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Read-only. The dashboard reads the same via GET /api/aborts and shows warnings in the Overview attention list.",
+      "realCommand": "./mg aborts --json"
+    },
+    {
+      "action": "goto",
+      "url": "#/overview"
+    }
+  ]
+}

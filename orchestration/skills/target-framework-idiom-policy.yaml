@@ -1,0 +1,87 @@
+version: 1.0
+title: Target Framework Idiom Policy
+description: >
+  Stack-agnostic rule: migrate the legacy business logic, not the legacy
+  framework. Implement behavior with the native mechanisms of the target
+  stack's framework. Applies to every target stack.
+
+principle:
+  - Migrate business rules, data semantics and observable behavior.
+  - Do not migrate the legacy framework's plumbing; use the target framework's own mechanisms instead.
+
+forbidden_emulation:
+  - Recreating legacy framework base classes, abstract controllers/actions/forms or helper hierarchies.
+  - Recreating the legacy lifecycle (init/execute/validate/render phases, interceptors, filters, listeners) instead of the target framework's lifecycle.
+  - Reusing legacy session/request/context keys, attribute names or storage layout when the target framework provides its own mechanism.
+  - Copying legacy framework constants, enums, message keys or configuration keys that only exist because of the framework.
+  - Keeping legacy framework-driven names (class, method, route, property naming) when they exist only to satisfy the legacy framework.
+  - Reproducing failures, error codes, exceptions or quirks that are caused solely by the legacy framework and not by a business rule.
+
+allowed:
+  - Preserve a legacy name, key, constant or failure when it is a business rule or an external contract (persisted data, API consumed by third parties, regulatory text), and record it as evidence.
+
+analyst_requirements:
+  - Add a `Framework mapping` section to the task pack with rows `legacy mechanism -> target framework equivalent`.
+  - Cover base classes, lifecycle, session/state, validation, navigation/routing, error handling, constants/keys and naming relevant to the submodule.
+  - Mark any legacy element kept intentionally as a business rule or external contract, with evidence.
+  - List this skill as required in `applicable_skills` for every affected agent (backend, frontend, validator, fix).
+
+implementation_requirements:
+  - Follow the `Framework mapping` section of the task pack; use target framework idioms for each row.
+  - If the mapping is missing or ambiguous, record a specification gap instead of emulating the legacy framework.
+
+validator_requirements:
+  - Treat legacy framework emulation as a defect (severity HIGH) and report it with file, symbol and the legacy mechanism emulated.
+  - Fail a task pack that omits the `Framework mapping` section when legacy framework mechanisms are in scope.
+
+fix_requirements:
+  - Treat a reported emulation defect as a real defect and correct it by replacing the emulation with the target framework mechanism.
+  - Do not fix by renaming or hiding the emulation.
+checklist:
+  when: "Always for implementation and validation; any legacy framework mechanism (base classes, lifecycle, session/state, validation, navigation/routing, error handling, constants/keys, naming) is in scope."
+  analyst:
+    - "Add a `Framework mapping` section to the task pack with rows `legacy mechanism -> target framework equivalent`."
+    - "Cover base classes, lifecycle, session/state, validation, navigation/routing, error handling, constants/keys and naming relevant to the submodule."
+    - "Mark any legacy element kept intentionally as a business rule or external contract (persisted data, API consumed by third parties, regulatory text), with evidence."
+    - "List this skill as required in `applicable_skills` for every affected agent (backend, frontend, validator, fix)."
+    - "Never recreate legacy framework base classes, abstract controllers/actions/forms or helper hierarchies."
+    - "Never recreate the legacy lifecycle (init/execute/validate/render phases, interceptors, filters, listeners) instead of the target framework's lifecycle."
+    - "Never reuse legacy session/request/context keys, attribute names or storage layout when the target framework provides its own mechanism."
+    - "Never copy legacy framework constants, enums, message keys or configuration keys that exist only because of the framework."
+    - "Never keep legacy framework-driven class, method, route or property names that exist only to satisfy the legacy framework."
+    - "Never reproduce failures, error codes, exceptions or quirks caused solely by the legacy framework and not by a business rule."
+  backend:
+    - "Follow the task pack `Framework mapping` section; use target framework idioms for each row."
+    - "If the mapping is missing or ambiguous: record a specification gap instead of emulating the legacy framework."
+    - "Migrate business rules, data semantics and observable behavior; never migrate the legacy framework's plumbing; use the target framework's own mechanisms."
+    - "Never recreate legacy framework base classes, abstract controllers/actions/forms or helper hierarchies."
+    - "Never recreate the legacy lifecycle (init/execute/validate/render phases, interceptors, filters, listeners) instead of the target framework's lifecycle."
+    - "Never reuse legacy session/request/context keys, attribute names or storage layout when the target framework provides its own mechanism."
+    - "Never copy legacy framework constants, enums, message keys or configuration keys that exist only because of the framework."
+    - "Never keep legacy framework-driven class, method, route or property names that exist only to satisfy the legacy framework."
+    - "Never reproduce failures, error codes, exceptions or quirks caused solely by the legacy framework and not by a business rule."
+    - "Preserve a legacy name, key, constant or failure only when it is a business rule or external contract (persisted data, API consumed by third parties, regulatory text), and record it as evidence."
+  frontend:
+    - "Follow the task pack `Framework mapping` section; use target framework idioms for each row."
+    - "If the mapping is missing or ambiguous: record a specification gap instead of emulating the legacy framework."
+    - "Migrate business rules, data semantics and observable behavior; never migrate the legacy framework's plumbing; use the target framework's own mechanisms."
+    - "Never recreate legacy framework base classes, abstract controllers/actions/forms or helper hierarchies."
+    - "Never recreate the legacy lifecycle (init/execute/validate/render phases, interceptors, filters, listeners) instead of the target framework's lifecycle."
+    - "Never reuse legacy session/request/context keys, attribute names or storage layout when the target framework provides its own mechanism."
+    - "Never copy legacy framework constants, enums, message keys or configuration keys that exist only because of the framework."
+    - "Never keep legacy framework-driven class, method, route or property names that exist only to satisfy the legacy framework."
+    - "Never reproduce failures, error codes, exceptions or quirks caused solely by the legacy framework and not by a business rule."
+    - "Preserve a legacy name, key, constant or failure only when it is a business rule or external contract (persisted data, API consumed by third parties, regulatory text), and record it as evidence."
+  validator:
+    - "Treat legacy framework emulation (base classes, lifecycle, session/context keys, framework constants/keys, framework-driven names, framework-caused failures) as a HIGH defect; report file, symbol and the legacy mechanism emulated."
+    - "Fail a task pack that omits the `Framework mapping` section when legacy framework mechanisms are in scope."
+    - "Accept a preserved legacy name, key, constant or failure only when it is recorded with evidence as a business rule or external contract."
+  fix:
+    - "Treat a reported emulation defect as a real defect; correct it by replacing the emulation with the target framework mechanism per the task pack `Framework mapping`."
+    - "Never fix by renaming or hiding the emulation."
+    - "Never recreate legacy framework base classes, abstract controllers/actions/forms or helper hierarchies."
+    - "Never recreate the legacy lifecycle (init/execute/validate/render phases, interceptors, filters, listeners) instead of the target framework's lifecycle."
+    - "Never reuse legacy session/request/context keys, attribute names or storage layout when the target framework provides its own mechanism."
+    - "Never copy legacy framework constants, enums, message keys or configuration keys that exist only because of the framework."
+    - "Never keep legacy framework-driven class, method, route or property names that exist only to satisfy the legacy framework."
+    - "Never reproduce failures, error codes, exceptions or quirks caused solely by the legacy framework and not by a business rule."

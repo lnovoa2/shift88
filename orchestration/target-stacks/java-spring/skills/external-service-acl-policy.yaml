@@ -1,0 +1,138 @@
+version: 1.0
+id: external-service-acl-policy
+title: External Service ACL Policy
+status: ACTIVE
+
+purpose: >
+  Isolate SOAP/WSDL/XSD/Axis/JAX-WS and other external service technologies
+  from the main generated backend through an Anti-Corruption Layer (ACL).
+
+applies_when:
+  - wsdl
+  - xsd
+  - soap
+  - axis
+  - jax_ws
+  - generated_web_service_client
+  - external_machine_to_machine_contract
+
+rules:
+  - id: ACL-001
+    requirement: >
+      Create one independent Maven/JAR ACL project per external contract under
+      `${integration_clients.output_path:-output/generated/integration-clients}/<service-key>`.
+      The default ACL deployment form is a compileable library, not a REST
+      microservice.
+  - id: ACL-001B
+    requirement: >
+      When the main backend needs the ACL, consume it through a normal Maven
+      dependency in the backend `pom.xml`. Do not copy generated SOAP/client
+      classes into the backend source tree.
+  - id: ACL-002
+    requirement: >
+      Keep WSDL/XSD/generated SOAP or vendor client artifacts inside the ACL
+      project. The main backend must expose/use only protocol-agnostic ports,
+      use cases, internal DTOs, facades and adapter wiring.
+  - id: ACL-003
+    requirement: >
+      Main backend domain/application code must not import SOAP/JAX-WS/Axis
+      generated classes or depend directly on external protocol exceptions.
+  - id: ACL-004
+    requirement: >
+      If a referenced WSDL/XSD/schema artifact is missing, record a
+      NEEDS_REVIEW gap and continue only with behavior proven from available
+      Java/documentation evidence. Do not claim exact contract parity.
+  - id: ACL-005
+    requirement: >
+      Do not require automated E2E tests that connect to the real SOAP endpoint
+      address from the WSDL. Use mapper/unit tests, local fake transport, local
+      contract-shape checks, or manual/deferred external connectivity evidence.
+  - id: ACL-006
+    requirement: >
+      When the frontend must consume functionality backed by SOAP/WSDL, expose a
+      target-native REST/OpenAPI endpoint in the main backend. The frontend must
+      never consume SOAP/WSDL directly.
+  - id: ACL-007
+    requirement: >
+      The backend REST flow must be Controller -> use case/application service
+      -> integration port -> ACL JAR client -> external SOAP service. REST DTOs,
+      commands and results must remain independent from SOAP/generated classes.
+
+scope_manifest_policy:
+  acl_files: scope_manifest.new_files.contracts or scope_manifest.modify_files.contracts
+  backend_pom_dependency: scope_manifest.modify_files.backend
+  backend_rest_openapi: scope_manifest.new_files.contracts or scope_manifest.modify_files.contracts
+  main_backend_files: scope_manifest.new_files.backend or scope_manifest.modify_files.backend
+  forbidden_by_default:
+    - generated SOAP/JAX-WS/Axis classes in output/generated/backend domain/application packages
+    - WSDL/XSD files treated as main backend runtime contracts
+    - mandatory tests requiring corporate network, real external SOAP endpoint or external credentials
+    - frontend code or OpenAPI contracts exposing SOAP/WSDL details directly
+
+agent_requirements:
+  analyst:
+    - Add an External Service ACL section when this policy applies.
+    - Enumerate exact ACL Maven/JAR project paths under integration_clients.output_path.
+    - Include backend pom.xml dependency changes when the backend must consume the ACL.
+    - Record missing WSDL/XSD/schema artifacts as explicit gaps, not blockers by default.
+  backend:
+    - Implement only exact scoped backend/ACL files.
+    - Keep each ACL compileable as an independent Maven/JAR project when contract artifacts are complete.
+    - Wire backend consumption through Maven dependency, configuration/properties and an integration port.
+    - Expose REST/OpenAPI from the main backend when frontend consumers need the functionality.
+    - Keep generated protocol artifacts out of main backend domain/application code.
+    - Do not create automated tests against the real external SOAP endpoint.
+  validator:
+    - Fail backend protocol leakage outside an approved ACL boundary.
+    - Fail frontend or REST contracts that expose SOAP/WSDL/generated types directly.
+    - Fail frontend-consumed backend endpoints missing approved OpenAPI coverage.
+    - Fail exact SOAP parity claims without complete WSDL/XSD evidence.
+    - Warn/pass with explicit gap when missing artifacts are recorded and exact parity is not claimed.
+checklist:
+  when: "Scope involves wsdl, xsd, soap, axis, jax_ws, a generated_web_service_client or an external_machine_to_machine_contract."
+  analyst:
+    - "Add an `External Service ACL` section when this policy applies."
+    - "Enumerate exact ACL Maven/JAR project paths under integration_clients.output_path (`${integration_clients.output_path:-output/generated/integration-clients}/<service-key>`)."
+    - "Include backend pom.xml dependency changes when the backend must consume the ACL."
+    - "Record missing WSDL/XSD/schema artifacts as explicit NEEDS_REVIEW gaps, not blockers by default."
+    - "If the frontend must consume SOAP/WSDL-backed functionality: specify a target-native REST/OpenAPI endpoint in the main backend (ACL-006, ACL-007)."
+    - "Scope manifest placement: ACL files in scope_manifest.new_files.contracts or scope_manifest.modify_files.contracts; backend pom dependency in scope_manifest.modify_files.backend; backend REST OpenAPI in scope_manifest.new_files.contracts or scope_manifest.modify_files.contracts; main backend files in scope_manifest.new_files.backend or scope_manifest.modify_files.backend."
+    - "Forbidden by default: generated SOAP/JAX-WS/Axis classes in output/generated/backend domain/application packages; WSDL/XSD files treated as main backend runtime contracts; mandatory tests requiring corporate network, real external SOAP endpoint or external credentials; frontend code or OpenAPI contracts exposing SOAP/WSDL details directly."
+  backend:
+    - "Implement only exact scoped backend/ACL files."
+    - "Keep each ACL compileable as an independent Maven/JAR project when contract artifacts are complete."
+    - "Wire backend consumption through Maven dependency, configuration/properties and an integration port."
+    - "Expose REST/OpenAPI from the main backend when frontend consumers need the functionality."
+    - "Keep generated protocol artifacts out of main backend domain/application code."
+    - "Never create automated tests against the real external SOAP endpoint."
+    - "ACL-001: Create one independent Maven/JAR ACL project per external contract under `${integration_clients.output_path:-output/generated/integration-clients}/<service-key>`; the default ACL deployment form is a compileable library, not a REST microservice."
+    - "ACL-001B: If the main backend needs the ACL: consume it through a normal Maven dependency in the backend `pom.xml`; never copy generated SOAP/client classes into the backend source tree."
+    - "ACL-002: Keep WSDL/XSD/generated SOAP or vendor client artifacts inside the ACL project; the main backend exposes/uses only protocol-agnostic ports, use cases, internal DTOs, facades and adapter wiring."
+    - "ACL-003: Main backend domain/application code never imports SOAP/JAX-WS/Axis generated classes or depends directly on external protocol exceptions."
+    - "ACL-004: If a referenced WSDL/XSD/schema artifact is missing: record a NEEDS_REVIEW gap, continue only with behavior proven from available Java/documentation evidence, and never claim exact contract parity."
+    - "ACL-005: Never require automated E2E tests that connect to the real SOAP endpoint address from the WSDL; use mapper/unit tests, local fake transport, local contract-shape checks, or manual/deferred external connectivity evidence."
+    - "ACL-006: If the frontend must consume SOAP/WSDL-backed functionality: expose a target-native REST/OpenAPI endpoint in the main backend; the frontend never consumes SOAP/WSDL directly."
+    - "ACL-007: Use the backend REST flow Controller -> use case/application service -> integration port -> ACL JAR client -> external SOAP service; REST DTOs, commands and results stay independent from SOAP/generated classes."
+    - "Scope manifest placement: ACL files in scope_manifest.new_files.contracts or scope_manifest.modify_files.contracts; backend pom dependency in scope_manifest.modify_files.backend; backend REST OpenAPI in scope_manifest.new_files.contracts or scope_manifest.modify_files.contracts; main backend files in scope_manifest.new_files.backend or scope_manifest.modify_files.backend."
+    - "Forbidden by default: generated SOAP/JAX-WS/Axis classes in output/generated/backend domain/application packages; WSDL/XSD files treated as main backend runtime contracts; mandatory tests requiring corporate network, real external SOAP endpoint or external credentials; frontend code or OpenAPI contracts exposing SOAP/WSDL details directly."
+  frontend:
+    - "Never consume SOAP/WSDL directly; consume only the target-native REST/OpenAPI endpoint exposed by the main backend (ACL-006)."
+    - "Never expose SOAP/WSDL details or generated types in frontend code."
+  validator:
+    - "Fail backend protocol leakage outside an approved ACL boundary (ACL-002, ACL-003)."
+    - "Fail frontend or REST contracts that expose SOAP/WSDL/generated types directly."
+    - "Fail frontend-consumed backend endpoints missing approved OpenAPI coverage."
+    - "Fail exact SOAP parity claims without complete WSDL/XSD evidence."
+    - "Warn or pass with an explicit gap when missing artifacts are recorded and exact parity is not claimed."
+    - "Fail generated SOAP/client classes copied into the backend source tree, and mandatory tests requiring corporate network, the real external SOAP endpoint or external credentials."
+  fix:
+    - "ACL-001: Create one independent Maven/JAR ACL project per external contract under `${integration_clients.output_path:-output/generated/integration-clients}/<service-key>`; the default ACL deployment form is a compileable library, not a REST microservice."
+    - "ACL-001B: If the main backend needs the ACL: consume it through a normal Maven dependency in the backend `pom.xml`; never copy generated SOAP/client classes into the backend source tree."
+    - "ACL-002: Keep WSDL/XSD/generated SOAP or vendor client artifacts inside the ACL project; the main backend exposes/uses only protocol-agnostic ports, use cases, internal DTOs, facades and adapter wiring."
+    - "ACL-003: Main backend domain/application code never imports SOAP/JAX-WS/Axis generated classes or depends directly on external protocol exceptions."
+    - "ACL-004: If a referenced WSDL/XSD/schema artifact is missing: record a NEEDS_REVIEW gap, continue only with behavior proven from available Java/documentation evidence, and never claim exact contract parity."
+    - "ACL-005: Never require automated E2E tests that connect to the real SOAP endpoint address from the WSDL; use mapper/unit tests, local fake transport, local contract-shape checks, or manual/deferred external connectivity evidence."
+    - "ACL-006: If the frontend must consume SOAP/WSDL-backed functionality: expose a target-native REST/OpenAPI endpoint in the main backend; the frontend never consumes SOAP/WSDL directly."
+    - "ACL-007: Use the backend REST flow Controller -> use case/application service -> integration port -> ACL JAR client -> external SOAP service; REST DTOs, commands and results stay independent from SOAP/generated classes."
+    - "Scope manifest placement: ACL files in scope_manifest.new_files.contracts or scope_manifest.modify_files.contracts; backend pom dependency in scope_manifest.modify_files.backend; backend REST OpenAPI in scope_manifest.new_files.contracts or scope_manifest.modify_files.contracts; main backend files in scope_manifest.new_files.backend or scope_manifest.modify_files.backend."
+    - "Forbidden by default: generated SOAP/JAX-WS/Axis classes in output/generated/backend domain/application packages; WSDL/XSD files treated as main backend runtime contracts; mandatory tests requiring corporate network, real external SOAP endpoint or external credentials; frontend code or OpenAPI contracts exposing SOAP/WSDL details directly."

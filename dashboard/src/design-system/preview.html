@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es" data-era="3">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Futuro Perfecto · Design System</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/futuro-perfecto.css">
+<style>
+  .app { max-width: var(--container-max); margin: 0 auto; padding: 24px 18px 60px; position: relative; }
+  .top { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); margin-top: 10px; }
+  .run { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+  .ctl { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+  .sl { display: flex; gap: 10px; align-items: center; margin-top: 14px; color: var(--muted); font-size: var(--fs-sm); }
+  .sl input { flex: 1; accent-color: var(--accent); }
+  .mu { color: var(--muted); margin: 4px 0 0; }
+  h1 { font-size: var(--fs-hero); line-height: 1; margin: 0; }
+  h2 { font-size: 1.25rem; margin: 0 0 10px; }
+  .leds { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 18px 0; }
+  .sev { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .sev span { padding: 4px 10px; border-radius: var(--radius-pill); font-size: var(--fs-xs); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div><h1 class="h-ignite">Futuro Perfecto</h1><p class="mu">Cada submódulo es un salto en la línea temporal: del pasado analógico al futuro perfecto.</p></div>
+    <div class="chip" id="chip" role="status"></div>
+  </header>
+
+  <div class="track" id="track"><div class="track-line"></div><div class="track-fill"></div></div>
+
+  <div class="leds">
+    <div><p class="mu">Destino</p><div class="led r">2026 · CLOUD NATIVE</div></div>
+    <div><p class="mu">Presente</p><div class="led a" id="pres">1998 · COBOL</div></div>
+    <div><p class="mu">Submódulos</p><div class="led g" id="cnt">00 / 53</div></div>
+  </div>
+
+  <div class="grid">
+    <section class="pn">
+      <h2>Cabina de mando</h2>
+      <div class="run">
+        <div class="ring" role="img" aria-label="Progreso"><svg viewBox="0 0 100 100"><circle class="tk" cx="50" cy="50" r="44"/><circle class="pg" cx="50" cy="50" r="44"/></svg><b id="pct">0%<small id="cap">0 de 53</small></b></div>
+        <div>
+          <p class="mu">Destino actual</p><strong>Utilidades Comunes y de Negocio</strong>
+          <div class="sev"><span class="badge-ok">ok</span><span class="badge-info">info</span><span class="badge-warn">warn</span><span class="badge-danger">danger</span></div>
+        </div>
+      </div>
+      <div class="ctl"><button class="btn btn-primary" type="button" id="play">Iniciar salto temporal</button><button class="btn" type="button" id="reset">Volver al pasado</button><button class="btn btn-ghost" type="button">Ghost</button></div>
+      <label class="sl">Línea temporal<input id="sl" type="range" min="0" max="100" value="0"><span id="slv">0%</span></label>
+    </section>
+    <section class="pn"><h2>Secuencia de salto</h2><div id="steps"></div></section>
+  </div>
+
+  <section class="pn" style="margin-top:14px"><h2>Diario de a bordo</h2><div class="log" id="log" tabindex="0"></div></section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+var $ = function (i) { return document.getElementById(i); };
+var root = document.documentElement;
+var ERAS = [
+  { y: '1998', n: 'Pasado analógico',     bg: '#020a04', surface: '#04130a', border: '#12361c', text: '#3dff7a', muted: '#27b358', accent: '#3dff7a', accent2: '#1f9e4b', car: '#27b358', rad: 0,  glow: 8,  scan: .32, seg: 1,  grid: 0 },
+  { y: '2008', n: 'Circuitos temporales', bg: '#0b0c10', surface: '#12141a', border: '#2a2f38', text: '#e8eaed', muted: '#9aa1ab', accent: '#ffb020', accent2: '#b8bec6', car: '#b8bec6', rad: 4,  glow: 0,  scan: .07, seg: .4, grid: 0 },
+  { y: '2018', n: 'Ignición',             bg: '#0a0a0c', surface: '#111318', border: '#2b2f36', text: '#ededed', muted: '#a0a4ac', accent: '#ff6a13', accent2: '#ffc21a', car: '#c9ced4', rad: 10, glow: 6,  scan: 0,   seg: 0,  grid: 0 },
+  { y: '2026', n: 'Futuro perfecto',      bg: '#050816', surface: '#0d1431', border: '#2a3a7a', text: '#eaf2ff', muted: '#9db0e8', accent: '#3df2ff', accent2: '#b06bff', car: '#a8eeff', rad: 18, glow: 18, scan: 0,   seg: 0,  grid: 1 }
+];
+var COLORS = ['bg', 'surface', 'border', 'text', 'muted', 'accent', 'accent2', 'car'];
+var STEPS = ['CodeGraph sync', 'Analyst', 'Backend', 'Frontend', 'Validator', 'QA fix loop'];
+var rgb = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }); };
+var mix = function (a, b, t) { return a + (b - a) * t; };
+
+ERAS.forEach(function (e, i) {
+  var m = document.createElement('div'); m.className = 'track-mark'; m.id = 'mk' + i; m.style.left = (i / 3 * 100) + '%';
+  m.innerHTML = '<span>' + e.y + ' · ' + e.n + '</span>'; $('track').appendChild(m);
+});
+$('steps').innerHTML = STEPS.map(function (n, i) {
+  return '<div class="step" id="s' + i + '"><b>' + n + '</b><div class="bar"><i id="b' + i + '" style="width:0"></i></div><em id="e' + i + '">En espera</em></div>';
+}).join('');
+
+var p = 0, era = -1, timer = null;
+function apply() {
+  var s = p * 3, i = Math.min(2, Math.floor(s)), t = s - i, A = ERAS[i], B = ERAS[i + 1], st = root.style;
+  COLORS.forEach(function (k) {
+    var a = rgb(A[k]), b = rgb(B[k]), c = [0, 1, 2].map(function (n) { return Math.round(mix(a[n], b[n], t)); });
+    var v = 'rgb(' + c.join(',') + ')';
+    st.setProperty('--' + k, v);
+    if (k === 'accent') st.setProperty('--accent-rgb', c.join(', '));
+  });
+  ['glow', 'scan', 'seg', 'grid'].forEach(function (k) { st.setProperty('--' + k, mix(A[k], B[k], t).toFixed(3)); });
+  st.setProperty('--rad', mix(A.rad, B.rad, t).toFixed(1) + 'px');
+  st.setProperty('--p', p.toFixed(4));
+
+  var e = Math.round(p * 3);
+  if (e !== era) {
+    var first = era < 0; era = e; root.setAttribute('data-era', e);
+    $('chip').textContent = ERAS[e].y + ' · ' + ERAS[e].n;
+    for (var k = 0; k < 4; k++) { $('mk' + k).classList.toggle('on', k <= e); $('mk' + k).classList.toggle('cur', k === e); }
+    if (!first) {
+      var a = $('app'); a.classList.remove('shift'); void a.offsetWidth; a.classList.add('shift');
+      var to = $('toast'); to.textContent = 'Salto temporal: ' + ERAS[e].y + ' · ' + ERAS[e].n; to.classList.add('on');
+      clearTimeout(apply.tt); apply.tt = setTimeout(function () { to.classList.remove('on'); }, 2400);
+    }
+  }
+  var pc = Math.round(p * 100);
+  $('pct').firstChild.nodeValue = pc + '%'; $('cap').textContent = Math.round(p * 53) + ' de 53';
+  $('cnt').textContent = ('0' + Math.round(p * 53)).slice(-2) + ' / 53';
+  $('pres').textContent = ERAS[e].y + ' · ' + (e < 3 ? ['COBOL', 'JAVA 6', 'SPRING'][e] : 'TYPESCRIPT');
+  $('sl').value = pc; $('slv').textContent = pc + '%';
+  STEPS.forEach(function (n, i) {
+    var f = Math.max(0, Math.min(1, p * 6 - i));
+    $('b' + i).style.width = (f * 100) + '%';
+    $('e' + i).textContent = f >= 1 ? 'Aterrizado' : f > 0 ? 'En vuelo' : 'En espera';
+    $('s' + i).className = 'step' + (f > 0 && f < 1 ? ' act' : '');
+  });
+  $('log').innerHTML = '<div><span>' + ['C:\\>', '[sys]', '▸', '◆'][e] + '</span>' + ERAS[e].n + ' · ' + pc + '% completado</div>';
+  $('play').textContent = timer ? 'Frenar' : (p >= 1 ? 'Llegada confirmada' : p > 0 ? 'Reanudar salto' : 'Iniciar salto temporal');
+}
+function stop() { clearInterval(timer); timer = null; }
+$('play').onclick = function () { if (p >= 1) return; if (timer) { stop(); } else { timer = setInterval(function () { p = Math.min(1, p + .0035); if (p >= 1) stop(); apply(); }, 80); } apply(); };
+$('reset').onclick = function () { stop(); p = 0; apply(); };
+$('sl').oninput = function () { stop(); p = this.value / 100; apply(); };
+apply();
+</script>
+</body>
+</html>

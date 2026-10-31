@@ -1,0 +1,19 @@
+{
+  "name": "cli:spend",
+  "kind": "cli",
+  "description": "Token consumption and estimated cost summary, rebuilt from token-usage-events.jsonl / token-usage.json or launcher logs.",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg spend --json",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Read-only. The dashboard Usage panel (Tokens/Spend) renders the same numbers from GET /api/overview.",
+      "realCommand": "./mg spend --json"
+    },
+    {
+      "action": "goto",
+      "url": "#/run"
+    }
+  ]
+}

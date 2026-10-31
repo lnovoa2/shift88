@@ -1,0 +1,109 @@
+contract_id: codegraph_plugins
+
+core:
+  stack_agnostic: true
+  must_run_without_plugins: true
+  plugin_failure_policy: emit_gap_and_continue
+  forbidden_core_behavior:
+    - hardcode_specific_legacy_stack
+    - hardcode_application_names
+    - drop_unknown_files_silently
+    - infer_business_behavior_without_evidence
+
+plugin_contract:
+  required_fields:
+    - plugin_id
+    - enabled
+    - applies_to
+    - capabilities
+    - output_enrichments
+  required_behavior:
+    - add_evidence_refs
+    - preserve_core_catalog_shape
+    - emit_plugin_gaps
+    - never_override_core_findings_without_justification
+
+plugins:
+  - plugin_id: generic-text
+    enabled: true
+    applies_to:
+      signatures:
+        - text_file
+    capabilities:
+      - generic_symbol_patterns
+      - string_message_detection
+      - generic_dependency_tokens
+      - config_key_detection
+    output_enrichments:
+      - symbol_index
+      - message_catalog
+      - config_catalog
+
+  - plugin_id: generic-sql
+    enabled: true
+    applies_to:
+      signatures:
+        - sql_keywords
+    capabilities:
+      - embedded_sql_detection
+      - table_reference_detection
+      - statement_classification
+    output_enrichments:
+      - data_access_catalog
+      - dependency_graph
+
+  - plugin_id: generic-binary
+    enabled: true
+    applies_to:
+      signatures:
+        - binary_or_unknown_file
+    capabilities:
+      - classify_binary_unknown
+      - emit_gap
+    output_enrichments:
+      - codegraph_gaps
+
+  - plugin_id: vb-family
+    enabled: false
+    optional: true
+    applies_to:
+      signatures:
+        - visual_basic_family
+    capabilities:
+      - vb_symbol_extraction
+      - form_surface_detection
+      - event_handler_detection
+    output_enrichments:
+      - symbol_index
+      - ui_surface_catalog
+      - entrypoint_catalog
+
+  - plugin_id: java-family
+    enabled: false
+    optional: true
+    applies_to:
+      signatures:
+        - java_family
+    capabilities:
+      - java_symbol_extraction
+      - package_dependency_detection
+      - annotation_entrypoint_detection
+    output_enrichments:
+      - symbol_index
+      - dependency_graph
+      - entrypoint_catalog
+
+  - plugin_id: dotnet-family
+    enabled: false
+    optional: true
+    applies_to:
+      signatures:
+        - dotnet_family
+    capabilities:
+      - dotnet_symbol_extraction
+      - project_reference_detection
+      - app_config_detection
+    output_enrichments:
+      - symbol_index
+      - dependency_graph
+      - config_catalog

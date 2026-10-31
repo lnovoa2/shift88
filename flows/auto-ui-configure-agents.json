@@ -1,0 +1,20 @@
+{
+  "name": "auto:configure-agents",
+  "kind": "ui",
+  "description": "Setup -> Agents: pick the model for each agent; changes save immediately and apply to the next agent step.",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "#/setup/agents"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "select",
+      "selector": "select[data-agent=\"backend\"]",
+      "value": "gpt-5"
+    }
+  ]
+}

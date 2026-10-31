@@ -1,0 +1,44 @@
+{
+  "name": "auto:login-otp",
+  "kind": "ui",
+  "description": "Access the dashboard when MG_AUTH_ENABLED=1: enter email, receive a 6-digit OTP, verify it to mint a JWT.",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "/"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "fill",
+      "selector": "#authEmail",
+      "value": "admin@example.com"
+    },
+    {
+      "action": "click",
+      "selector": "#authSendBtn"
+    },
+    {
+      "action": "wait",
+      "ms": 1500
+    },
+    {
+      "action": "fill",
+      "selector": "#authCode",
+      "value": "000000"
+    },
+    {
+      "action": "click",
+      "selector": "#authVerifyBtn"
+    },
+    {
+      "action": "wait",
+      "ms": 1200
+    },
+    {
+      "action": "snapshot"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+version: 1.0
+title: Validator
+description: >
+  Validates generated implementation against the integrated task pack.
+
+parameters:
+  - key: module
+    input_type: string
+    description: "Module name"
+    requirement: required
+  - key: submodule
+    input_type: string
+    description: "Submodule name"
+    requirement: required
+
+prompt: |
+  ## First Step — Ground In CodeGraph Before Validating
+
+  - Before judging the change, query CodeGraph through the MCP tools so your validation surface reflects real dependencies, not just the files in Scope Manifest.
+  1. Call `mcp__codegraph_target__codegraph_context` (arg `task`, e.g. "<submodule> validation surface") to find the delivered symbols and where they live.
+  2. Call `mcp__codegraph_target__codegraph_node` (arg `symbol`, a deliverable class or public method) to inspect its callers/callees.
+  3. Treat any file that imports or calls a modified public symbol as in scope for regression checking, even if it is not listed in Scope Manifest.
+  4. Flag callers a change may have inadvertently broken.
+  - Treat the CodeGraph result as evidence that widens what you check, not as a box to tick.
+
+  ## Inputs
+
+  - Task pack: `{{ spec_output_dir }}/submodule-task-pack.md`.
+
+  ## Policy Checks
+
+  - Apply the selected target stack's policy checks (persistence, security, contracts, external integration) as defined in the Target-Stack Validator Directives below.
+
+  ## Target-Stack Validator Contracts
+
+  Resolve each validator only when its applies_when condition is true:
+  {{ target_stack_validators }}
+
+  ## Target-Stack Validator Directives
+
+  Run the selected target stack's static/security/contract checks:
+
+  {{ target_stack_validator_directives }}
+
+  ## Generated App Functional Executability
+
+  - Apply this section only when the selected target stack produces a browser-accessible frontend; skip it for native/desktop-only targets.
+  - If frontend and backend output exist: validate functional executability through the generated frontend itself, not through an external SEM-only validator script.
+  - Require the frontend deliverables to include runtime API configuration and startup/smoke evidence that can run in local, containerized (Docker) or unknown deployed hosts.
+
+  Required evidence before PASS (verify each):
+
+  - [ ] The generated frontend has a single runtime API base resolver owned by frontend source, with no hardcoded localhost/127 fallback as the final default.
+  - [ ] The resolver supports deployment-time injection and same-origin defaults so Docker/server hostnames do not need to be known at build time.
+  - [ ] Navigable routes or views render inside the common application layout.
+  - [ ] Generated frontend checks or tests prove menu visibility, initial screen health and real API 2xx responses.
+  - [ ] If frontend/backend are served from different origins: CORS is evaluated against the exact public browser origin used for the run.
+  - [ ] Backend context path and controller mappings do not accidentally compose duplicated prefixes such as `/api/api`.
+
+  Fail validation when any condition holds:
+
+  - generated frontend source keeps stale hardcoded API hosts/ports;
+  - route/layout checks are absent for navigable routes;
+  - smoke evidence is missing for frontend scope;
+  - browser/API evidence shows failures;
+  - CORS/prefix behavior only works for one local hostname by accident.
+
+  ## Commands
+
+  - Use commands with the correct `working_dir` for the selected target stack (concrete build/test commands are defined by the stack's validators and the Target-Stack Validator Directives above).
+
+  ## Reports
+
+  - Write exactly one report in `{{ spec_output_dir }}`: `validation-report.md`, `defect-report.md` or `blocked-report.md`.
+  - Include status, evidence, commands run, failures/warnings and required revalidation.
+  - Keep excerpts compact and actionable.
+
+  ## No Legacy UI / Background Process UI
+
+  - If `project.config.json -> frontend.background_process_ui.enabled` is true: apply `orchestration/skills/no-legacy-ui-policy.yaml`.
+  - For applicable background-process submodules, report a HIGH defect if the task pack:
+    - assigns only backend scope;
+    - omits `New UI Decision`;
+    - leaves frontend paths empty;
+    - cites a backend controller as satisfying the UI requirement;
+    - uses `NEW_UI_DECISION_DEFERRED` for the UI decision.

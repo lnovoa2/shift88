@@ -1,0 +1,250 @@
+product: sem
+
+# Storage roots — override to redirect all persistent / runtime paths without
+# listing every individual directory.  Individual paths.* entries take precedence.
+# Local defaults (both resolve to the project root):
+#   storage.workspace_root  → project_root  (persistent: input, output, state, pre-migration)
+#   storage.runtime_root    → workspace_root (ephemeral: cache)
+# CodeGraph's persistent legacy and target projects live under paths.codegraph_root.
+# Environment overrides: SEM_WORKSPACE_ROOT, SEM_RUNTIME_ROOT
+# See deployment/runtime.cloud.example.yaml for a Docker / Kubernetes example.
+
+paths:
+  legacy_code: input/code
+  # Library defaults derive from legacy_code/libs and input_root/libs.
+  # Override legacy_libraries / migrated_libraries only for external roots.
+  generated_code_root: output/generated
+  codegraph_root: pre-migration/codegraph
+
+execution:
+  mode: local
+  default_agent: developer
+  default_output_format: json
+  markdown_output_enabled: false
+
+launcher:
+  # Single runtime source for the headless core (mg CLI and dashboard). The YAML
+  # key keeps the historical name `launcher` for compatibility. The core reads it to
+  # decide which agents exist, which runner/model each agent uses, and how each
+  # runner command is built. Agent prompt behavior stays in orchestration/agents
+  # and orchestration/recipes. Target project values stay in project.config.json.
+  # No default model: each agent uses a model returned by its provider
+  # (GitHub Copilot), chosen in the dashboard (Agents & Stack).
+  workflow_agents:
+    prepare: analyst
+    implement:
+      - backend
+      - frontend
+    qa: validator
+    fix: fix
+  environment: {}
+  context_profiles:
+    fast:
+      label: Copilot Fast
+      context_limit_tokens: 32768
+      mode: bounded
+      guidance: >
+        Use the fastest configured model. Keep evidence compact, prefer CodeGraph summaries,
+        and avoid broad repository reads.
+    main:
+      label: Copilot Main
+      context_limit_tokens: 0
+      mode: default
+      guidance: >
+        Use the main configured model. Prefer CodeGraph and targeted file reads over bulk-loading
+        repositories, task packs, reports or logs.
+    strong:
+      label: Copilot Strong
+      context_limit_tokens: 0
+      mode: default
+      guidance: >
+        Use the strongest configured model for complex reasoning, review or implementation tasks.
+        Still keep evidence targeted and summarize large logs before using them.
+
+  agents:
+    analyst:
+      label: Analyst
+      tone: Analyst
+      runner: copilot
+      available_runners:
+        - copilot
+      recipe: orchestration/recipes/analyst.yaml
+      instructions: orchestration/agents/analyst.md
+    validator:
+      label: Validator
+      tone: Qa
+      runner: copilot
+      available_runners:
+        - copilot
+      recipe: orchestration/recipes/validator.yaml
+      instructions: orchestration/agents/validator.md
+    backend:
+      label: Backend
+      tone: Developer
+      runner: copilot
+      available_runners:
+        - copilot
+      recipe: orchestration/recipes/backend.yaml
+      instructions: orchestration/agents/backend.md
+    frontend:
+      label: Frontend
+      tone: Developer
+      runner: copilot
+      available_runners:
+        - copilot
+      recipe: orchestration/recipes/frontend.yaml
+      instructions: orchestration/agents/frontend.md
+    fix:
+      label: Fix
+      tone: Fix
+      runner: copilot
+      available_runners:
+        - copilot
+      recipe: orchestration/recipes/fix.yaml
+      instructions: orchestration/agents/fix.md
+    skill_creator:
+      label: Skill Creator
+      tone: Analyst
+      runner: copilot
+      available_runners:
+        - copilot
+      recipe: orchestration/recipes/stack-builder.yaml
+      instructions: orchestration/agents/stack-builder.md
+
+code_generation_language_policy:
+  enabled: true
+  # Applies only to generated target-stack source code (backend, frontend).
+  source_code_language: english
+  comments_language: english
+  identifiers_language: english
+  # Orchestration artifacts, task packs and reports default to English.
+  conversation_and_docs_language: english
+  applies_to:
+    - analyst
+    - backend
+    - frontend
+    - fix
+    - validator
+  note: >
+    Pure generated code (classes, methods, variables, constants, files) and inline/JSDoc/Javadoc
+    comments in output/generated/** must be written in English, including identifiers ported from Spanish legacy code (translate them and record legacy->new name mappings). Task packs, reports, rules, recipes and agent instructions also default to English.
+
+codegraph:
+  # Two isolated indexes: <codegraph_root>/legacy and <codegraph_root>/target.
+  # Sources: paths.legacy_code and paths.generated_code_root respectively.
+  # Override via SEM_LEGACY_CODE_ROOT, SEM_GENERATED_CODE_ROOT, SEM_CODEGRAPH_ROOT.
+  # input/** is read-only for the migration engine and its agents.
+  #
+  # Run once to initialise:   make codegraph-init
+  # Before each migration run: make codegraph-sync  (called automatically by the core before each submodule)
+  sync_before_run: true
+
+input_policy:
+  dynamic_roots:
+    - input/code
+    - input/db
+    - input/documentation
+    - input/libs
+  access: read_only_by_default
+  codegraph_scope: required
+  # jar-workspace/ is an independent analysis/assessment directory.
+  # Migration agents must NOT read or write to it.
+  out_of_scope_dirs:
+    - jar-workspace/   # independent assessment workspace — ignore completely
+  write_policy: forbidden_by_default
+  # Key kept for compatibility; no component currently writes to input/**.
+  explicit_launcher_write_exceptions: []
+  derived_artifacts_root: pre-migration/documentation-index
+  generated_code_root: output/generated
+  notes:
+    - input/code may contain legacy SQL as part of the legacy application.
+    - input/db is reserved for database DDL/scripts supplied as separate schema evidence.
+    - input/libs contains previously migrated libraries (one folder per lib, e.g. common-lib) supplied for reuse; legacy library sources live in input/code/libs.
+    - input/documentation contains source documentation selected by the user or external process.
+    - Migration agents and the core must treat input/** as read-only; inputs are provided by the user or imported explicitly (mg/dashboard import).
+    - Do not normalize, delete, copy into, or rewrite input/** during agent workflow phases.
+
+output_policy:
+  default_format: json
+  markdown_enabled: false
+  markdown_can_be_enabled: true
+
+output:
+  # Optional destination Git repository. When enabled, the core publishes the
+  # generated code (output/generated) incrementally: one commit per completed
+  # submodule, plus refactor and TODO phases, all on a single dedicated branch.
+  #
+  # SECURITY: never store SSH private keys here (or in logs/artifacts). Credentials
+  # are taken from the execution environment / SSH agent only.
+  git:
+    enabled: false
+    # SSH URL of the destination repository, e.g. git@gitlab.com:client/app.git
+    repository: ""
+    # Destination branch. Leave blank to auto-derive: herramienta-migracion-<slug>
+    branch: ""
+    # Push automatically after every commit.
+    push: true
+    # Behaviour when the target branch already exists on the remote: reuse | fail
+    on_existing_branch: reuse
+
+
+
+agent_review_refinement:
+  default_mode: package
+  review_model_routing:
+    vertical_review: developer
+    vertical_review_supervisor: supervisor
+    rules_review: developer
+    guarded_reviews:
+      - vertical_review
+      - rules_review
+      - scenarios_review
+      - contracts_review
+      - readiness_review
+    rejected_for_rules_review:
+      - deepseek-coder-v2:lite
+  executable_mode: execute
+  runtime: configured
+  model: configured
+  must_not_generate_target_code: true
+  runs_before: generation_readiness
+
+code_implementation:
+  primary_generator: developer
+  runtime: configured
+  mode: guarded
+  supervisor: supervisor
+  allowed_after:
+    - generation_readiness_gate
+  acceptance_requires:
+    - code_traceability_manifest
+    - test_traceability_manifest
+    - mvn_verify
+    - npm_run_build
+    - coverage_report_only_unless_explicit_threshold
+    - no_500_for_business_errors
+    - report_generation_when_contract_exists
+
+code_generation:
+  enabled: true
+  can_be_disabled: true
+  allowed_after:
+    - generation_readiness_gate
+
+target_project_config:
+  # Runtime config only points to the authoritative target project file.
+  # Target stack family, Java/Spring versions, Maven coordinates, packages,
+  # generated output paths and database policy all live in project.config.json.
+  source: project.config.json
+  authoritative: true
+
+generation:
+  # Shared project layout — all verticals write to the same backend/frontend project.
+  # Per-vertical tracking (manifests, traceability) lives under verticals/{vertical_id}/.
+  shared_project_root: generated
+  vertical_tracking_root: generated/verticals
+  # Codegraph sync policy: sync the shared project before AND after each vertical generation.
+  codegraph_sync_pre_vertical: true
+  codegraph_sync_post_vertical: true
+  # Vertical generation order: topological sort derived from codegraph dependency graph.
+  # "dependency_grap

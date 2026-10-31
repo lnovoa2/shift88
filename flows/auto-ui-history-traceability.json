@@ -1,0 +1,26 @@
+{
+  "name": "auto:history-traceability",
+  "kind": "ui",
+  "description": "History: per-submodule traceability of steps, runs and logs; filter by status and open a submodule log.",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "#/history"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "click",
+      "selector": "button[data-filter=\"completed\"]"
+    },
+    {
+      "action": "wait",
+      "ms": 600
+    },
+    {
+      "action": "snapshot"
+    }
+  ]
+}

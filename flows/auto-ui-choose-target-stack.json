@@ -1,0 +1,20 @@
+{
+  "name": "auto:choose-target-stack",
+  "kind": "ui",
+  "description": "Setup -> Target: choose the technology stack the legacy app is migrated to.",
+  "steps": [
+    {
+      "action": "goto",
+      "url": "#/setup/target"
+    },
+    {
+      "action": "wait",
+      "ms": 1000
+    },
+    {
+      "action": "select",
+      "selector": "#asTargetStack",
+      "value": "java_react"
+    }
+  ]
+}

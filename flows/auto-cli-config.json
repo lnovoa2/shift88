@@ -1,0 +1,19 @@
+{
+  "name": "cli:config",
+  "kind": "cli",
+  "description": "Print the effective runtime configuration (agents, runners, models, profiles, paths).",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg config",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Read-only. The dashboard exposes equivalent config through GET /api/config and the Configuration page.",
+      "realCommand": "./mg config"
+    },
+    {
+      "action": "goto",
+      "url": "#/configuration"
+    }
+  ]
+}

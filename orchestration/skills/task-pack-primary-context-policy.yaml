@@ -1,0 +1,137 @@
+version: 1.0
+id: task-pack-primary-context-policy
+title: Task Pack Primary Context Policy
+status: ACTIVE
+
+purpose: >
+  Avoid duplicated legacy analysis by making the analyst task pack the primary
+  source for implementation, fix and validation agents. Keep legacy CodeGraph
+  available only for justified spot checks.
+
+source_priority:
+  analyst:
+    primary:
+      - orchestrator-selected documentation exact module/submodule file as scope and functional narrative
+      - CodeGraph queries over input/code and input/db as mandatory sources for documented behavior deepening
+      - CodeGraph queries over output/generated for reuse, conflicts and existing implementation context
+    output:
+      - submodule-task-pack.md as the downstream contract
+
+  backend:
+    primary:
+      - submodule-task-pack.md
+      - project.config.json
+      - generated backend code via CodeGraph when locating or modifying current code
+      - OpenAPI/DDL paths explicitly cited by task pack
+    legacy_codegraph: triggered_only
+
+  frontend:
+    primary:
+      - submodule-task-pack.md
+      - project.config.json
+      - generated frontend code via CodeGraph when locating or modifying current code
+      - OpenAPI contract path from project config/task pack
+    legacy_codegraph: triggered_only
+
+  fix:
+    primary:
+      - defect-report.md
+      - submodule-task-pack.md
+      - generated code impact via CodeGraph
+    legacy_codegraph: triggered_only
+
+  validator:
+    primary:
+      - submodule-task-pack.md
+      - generated code/build/test evidence via CodeGraph and commands
+      - defect-report.md when revalidating
+    legacy_codegraph: triggered_only
+
+legacy_codegraph_triggers:
+  - DOCUMENTATION mode analyst pass needs to deepen documented behavior with implemented legacy logic, SQL/data access, state transitions, IO, errors or integrations
+  - task pack is ambiguous, contradictory or lacks required evidence for the specific behavior
+  - implementation appears unfaithful to a legacy rule, SQL query, state transition, field mapping or UI event
+  - defect-report explicitly alleges legacy fidelity failure
+  - DDL/schema/table/column/status/code value is uncertain or contradicted
+  - CRITICAL/HIGH gap needs revalidation before implementation/fix/validation
+  - fix touches logic whose expected behavior is only demonstrable in legacy code
+  - validator audits a critical claim before failing or passing a disputed behavior
+  - generated code impact points to a legacy symbol already cited by task pack or defect-report
+
+forbidden_behavior:
+  - re-reading broad legacy areas when submodule-task-pack.md already provides the needed rule, field, contract and oracle
+  - using legacy CodeGraph to reinterpret or expand scope beyond the task pack without recording specification_defect or NEEDS_REVIEW
+  - treating documentation markdown as CodeGraph-indexed context; documentation is read by exact path, primarily by analyst
+  - loading full task packs, reports or legacy files when stable IDs and targeted snippets are sufficient
+
+required_when_legacy_is_used:
+  - state the trigger that justified the lookup
+  - query only the symbol, class, action, DAO, SQL, field or route needed
+  - summarize evidence by file/symbol/line or snippet ID
+  - do not copy long legacy snippets into reports or prompts
+rule_consistency: >
+  The task pack is the downstream contract, so every requirement must be implementable
+  without breaking the mandatory rules of the loaded skills (HARD FAIL / Never items) or
+  the active stack's deterministic gates (stack validators). When reproducing legacy
+  behaviour literally would break one (e.g. a reusable component setting the page title
+  or other global state, a shared library holding mutable static state, a hardcoded
+  endpoint), the analyst specifies the compliant target-native alternative (responsibility
+  moved to the consumer, prop/callback/port, configuration) and records the rule it
+  satisfies. Mandatory rules and gates win over a conflicting requirement: such a conflict
+  is a specification conflict (WARN, NEEDS_REVIEW for the analyst), never a code defect,
+  and no agent reintroduces code a gate rejected.
+
+checklist:
+  when: "Always; defines each agent's primary sources and when legacy CodeGraph lookups are allowed."
+  analyst:
+    - "Use the orchestrator-selected documentation file (exact module/submodule) as scope and functional narrative."
+    - "Use CodeGraph queries over input/code and input/db as mandatory sources to deepen documented behavior."
+    - "Use CodeGraph queries over output/generated for reuse, conflicts and existing implementation context."
+    - "Write submodule-task-pack.md as the downstream contract, so implementation, fix and validation agents need no duplicated legacy analysis."
+    - "Read documentation markdown by exact path; it is not CodeGraph-indexed."
+    - "Never load full task packs, reports or legacy files when stable IDs and targeted snippets are sufficient."
+    - "Apply rule_consistency: every requirement must be implementable without breaking mandatory rules or stack validators; when literal legacy behaviour would break one, specify the compliant target-native alternative and record the rule it satisfies."
+  backend:
+    - "Use as primary context: submodule-task-pack.md, project.config.json, generated backend code via CodeGraph when locating or modifying current code, and OpenAPI/DDL paths explicitly cited by the task pack."
+    - "Query legacy CodeGraph only when a trigger applies: DOCUMENTATION-mode analyst deepening (legacy logic, SQL/data access, state transitions, IO, errors, integrations); task pack ambiguous, contradictory or lacking evidence for the behavior; implementation appears unfaithful to a legacy rule, SQL query, state transition, field mapping or UI event; defect-report alleges legacy fidelity failure; DDL/schema/table/column/status/code value uncertain or contradicted; CRITICAL/HIGH gap needs revalidation; fix touches logic demonstrable only in legacy code; validator audits a critical claim before failing or passing a disputed behavior; generated code impact points to a legacy symbol already cited by task pack or defect-report."
+    - "When legacy is used: state the trigger that justified the lookup."
+    - "When legacy is used: query only the symbol, class, action, DAO, SQL, field or route needed."
+    - "When legacy is used: summarize evidence by file/symbol/line or snippet ID; never copy long legacy snippets into reports or prompts."
+    - "Never re-read broad legacy areas when submodule-task-pack.md already provides the needed rule, field, contract and oracle."
+    - "Never use legacy CodeGraph to reinterpret or expand scope beyond the task pack without recording specification_defect or NEEDS_REVIEW."
+    - "Never treat documentation markdown as CodeGraph-indexed context; read documentation by exact path (primarily the analyst's job)."
+    - "Never load full task packs, reports or legacy files when stable IDs and targeted snippets are sufficient."
+    - "If a task-pack requirement conflicts with a mandatory rule or stack validator: implement the compliant alternative, never the violation, and record the specification conflict in your report."
+  frontend:
+    - "Use as primary context: submodule-task-pack.md, project.config.json, generated frontend code via CodeGraph when locating or modifying current code, and the OpenAPI contract path from project config or task pack."
+    - "Query legacy CodeGraph only when a trigger applies: DOCUMENTATION-mode analyst deepening (legacy logic, SQL/data access, state transitions, IO, errors, integrations); task pack ambiguous, contradictory or lacking evidence for the behavior; implementation appears unfaithful to a legacy rule, SQL query, state transition, field mapping or UI event; defect-report alleges legacy fidelity failure; DDL/schema/table/column/status/code value uncertain or contradicted; CRITICAL/HIGH gap needs revalidation; fix touches logic demonstrable only in legacy code; validator audits a critical claim before failing or passing a disputed behavior; generated code impact points to a legacy symbol already cited by task pack or defect-report."
+    - "When legacy is used: state the trigger that justified the lookup."
+    - "When legacy is used: query only the symbol, class, action, DAO, SQL, field or route needed."
+    - "When legacy is used: summarize evidence by file/symbol/line or snippet ID; never copy long legacy snippets into reports or prompts."
+    - "Never re-read broad legacy areas when submodule-task-pack.md already provides the needed rule, field, contract and oracle."
+    - "Never use legacy CodeGraph to reinterpret or expand scope beyond the task pack without recording specification_defect or NEEDS_REVIEW."
+    - "Never treat documentation markdown as CodeGraph-indexed context; read documentation by exact path (primarily the analyst's job)."
+    - "Never load full task packs, reports or legacy files when stable IDs and targeted snippets are sufficient."
+    - "If a task-pack requirement conflicts with a mandatory rule or stack validator: implement the compliant alternative, never the violation, and record the specification conflict in your report."
+  validator:
+    - "Use as primary context: submodule-task-pack.md, generated code/build/test evidence via CodeGraph and commands, and defect-report.md when revalidating."
+    - "Query legacy CodeGraph only when a trigger applies: DOCUMENTATION-mode analyst deepening (legacy logic, SQL/data access, state transitions, IO, errors, integrations); task pack ambiguous, contradictory or lacking evidence for the behavior; implementation appears unfaithful to a legacy rule, SQL query, state transition, field mapping or UI event; defect-report alleges legacy fidelity failure; DDL/schema/table/column/status/code value uncertain or contradicted; CRITICAL/HIGH gap needs revalidation; fix touches logic demonstrable only in legacy code; validator audits a critical claim before failing or passing a disputed behavior; generated code impact points to a legacy symbol already cited by task pack or defect-report."
+    - "When legacy is used: state the trigger that justified the lookup."
+    - "When legacy is used: query only the symbol, class, action, DAO, SQL, field or route needed."
+    - "When legacy is used: summarize evidence by file/symbol/line or snippet ID; never copy long legacy snippets into reports or prompts."
+    - "Never re-read broad legacy areas when submodule-task-pack.md already provides the needed rule, field, contract and oracle."
+    - "Never use legacy CodeGraph to reinterpret or expand scope beyond the task pack without recording specification_defect or NEEDS_REVIEW."
+    - "Never treat documentation markdown as CodeGraph-indexed context; read documentation by exact path (primarily the analyst's job)."
+    - "Never load full task packs, reports or legacy files when stable IDs and targeted snippets are sufficient."
+    - "A requirement that cannot be met without breaking a mandatory rule or stack validator is a specification conflict: report it under `## Specification conflicts` as WARN (NEEDS_REVIEW for the analyst); never FAIL code for omitting it or require code a gate rejected."
+  fix:
+    - "Use as primary context: defect-report.md, submodule-task-pack.md and generated code impact via CodeGraph."
+    - "Query legacy CodeGraph only when a trigger applies: DOCUMENTATION-mode analyst deepening (legacy logic, SQL/data access, state transitions, IO, errors, integrations); task pack ambiguous, contradictory or lacking evidence for the behavior; implementation appears unfaithful to a legacy rule, SQL query, state transition, field mapping or UI event; defect-report alleges legacy fidelity failure; DDL/schema/table/column/status/code value uncertain or contradicted; CRITICAL/HIGH gap needs revalidation; fix touches logic demonstrable only in legacy code; validator audits a critical claim before failing or passing a disputed behavior; generated code impact points to a legacy symbol already cited by task pack or defect-report."
+    - "When legacy is used: state the trigger that justified the lookup."
+    - "When legacy is used: query only the symbol, class, action, DAO, SQL, field or route needed."
+    - "When legacy is used: summarize evidence by file/symbol/line or snippet ID; never copy long legacy snippets into reports or prompts."
+    - "Never re-read broad legacy areas when submodule-task-pack.md already provides the needed rule, field, contract and oracle."
+    - "Never use legacy CodeGraph to reinterpret or expand scope beyond the task pack without recording specification_defect or NEEDS_REVIEW."
+    - "Never treat documentation markdown as CodeGraph-indexed context; read documentation by exact path (primarily the analyst's job)."
+    - "Never load full task packs, reports or legacy files when stable IDs and targeted snippets are sufficient."
+    - "Never reintroduce code a mandatory rule or stack validator rejected, even if the defect report asks for it, and never delete required behaviour to pass a gate: implement the compliant alternative or record a specification conflict."

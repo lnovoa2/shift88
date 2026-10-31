@@ -1,0 +1,163 @@
+version: 1.0
+id: oracle-seed-data-policy
+title: Oracle Seed Data And Dev Migration Policy
+status: ACTIVE
+
+purpose: >
+  Prevent ORA-* errors in Flyway dev seed scripts and Flyway repair/startup
+  failures caused by type mismatches, oversized strings, wrong table/column
+  names, SQL*Plus-only syntax, incomplete composite PKs, and BLOB mishandling.
+  Derived from real failures observed during Oracle migration runs.
+
+applies_to:
+  - backend (seed SQL generation under db/dev/)
+  - fix (SQL defect correction)
+  - validator (SQL review)
+
+schema_source_of_truth:
+  primary: classified Oracle direct_sql_script or migration_artifact evidence under input/db/**
+  secondary:
+    - legacy DAO SQL in input/code/**
+  rule: >
+    This rule applies only after database evidence classification identifies Oracle
+    schema evidence. Do not invent table names, column names, column types,
+    precisions or constraints. Query CodeGraph or read classified input/db evidence
+    directly before writing any MERGE/INSERT/UPDATE in an Oracle seed script.
+
+seed_sql_rules:
+
+  table_and_column_names:
+    - Table names in DML must match the exact name from classified Oracle CREATE TABLE evidence (case-insensitive but character-exact — no abbreviations, no underscores added or removed).
+    - Column names in INSERT/MERGE target lists must be taken from input/db, never from legacy DAO aliases or Java entity field names.
+    - Before writing a MERGE, run a mental or CodeGraph cross-check of every column in the INSERT list against the DDL.
+
+  value_types:
+    - "NUMBER columns: always supply a numeric literal (e.g. 1, 0, 38). Never supply a quoted string ('S', 'N', 'C0038', 'X') for a NUMBER column - this causes ORA-01722 invalid number."
+    - "VARCHAR2(n) / VARCHAR2(n CHAR) columns: the byte/char count of every literal must be <= n. Count the actual characters in the string before writing - do not estimate. Truncate or shorten the value; record the truncation in a comment."
+    - "BLOB columns: use EMPTY_BLOB() - never a string literal, never TO_BLOB(), never a hex string. String literals in BLOB positions cause ORA-01465 invalid hex number."
+    - "CLOB columns: use EMPTY_CLOB() or a TO_CLOB(...) call - never a bare string literal longer than 4000 bytes."
+    - "DATE / TIMESTAMP columns: use TO_DATE('YYYY-MM-DD', 'YYYY-MM-DD') or TO_TIMESTAMP - never bare string literals."
+
+  composite_primary_keys:
+    - Every NOT NULL PK column must appear in BOTH the MERGE ON clause and the INSERT column/value list.
+    - If only one component of a composite PK is supplied, the INSERT will violate NOT NULL and fail with ORA-01400.
+    - Identify composite PKs by reading the CREATE TABLE DDL PRIMARY KEY constraint before writing the MERGE.
+
+  merge_on_clause:
+    - MERGE ON must reference all PK columns with equality conditions. A single-column ON clause for a composite PK leaves duplicate rows and causes ORA-00001 or silent duplicates.
+
+  varchar2_precision_checklist:
+    - After writing every string literal, verify len(value) ≤ declared precision.
+    - If a business code from legacy is longer than the DDL column, shorten to fit and add a comment noting the truncation and confirming no downstream code references the literal string value.
+
+  sql_plus_directives:
+    forbidden:
+      - "SET DEFINE OFF"
+      - "SET SERVEROUTPUT ON/OFF"
+      - "WHENEVER SQLERROR"
+      - "SPOOL"
+      - "CONNECT"
+      - "HOST"
+      - "@filename (script inclusion)"
+      - "/ on its own line to terminate PL/SQL in SQL*Plus style (use the Flyway delimiter instead)"
+    reason: >
+      Flyway executes SQL via JDBC, not SQL*Plus. SQL*Plus session commands are not
+      interpreted and cause ORA-00900: invalid SQL statement or silent misbehavior.
+    allowed:
+      - Standard ANSI SQL DML (INSERT, UPDATE, DELETE, MERGE, SELECT)
+      - PL/SQL anonymous blocks delimited by BEGIN/END; when using Flyway delimiter config
+      - Oracle DDL (ALTER TABLE, CREATE INDEX, etc.) when absolutely required by the migration
+
+flyway_dev_repair_strategy:
+  problem: >
+    When a Flyway migration fails mid-way, Oracle persists a row with success=0 in
+    flyway_schema_history. On the next startup Flyway rejects it and refuses to
+    continue, leaving the backend stuck in a boot loop.
+  standard_solution:
+    class: FlywayMigrationStrategy (org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy)
+    location: backend/src/main/java/<root_package>/config/DataSourceConfig.java
+    profile: "!test"
+    implementation: |
+      @Bean
+      public FlywayMigrationStrategy flywayRepairThenMigrate() {
+          return flyway -> {
+              flyway.repair();   // clears success=0 rows
+              flyway.migrate();  // then runs pending migrations
+          };
+      }
+    when_to_apply: When Flyway is enabled for the local-oracle/dev profile and the submodule touches Flyway-managed seed or migration scripts. The repair() call is idempotent and safe; it only removes failed rows.
+  forbidden_workarounds:
+    - validate-on-migrate: false  (only masks the problem, does not repair)
+    - Deleting flyway_schema_history rows manually between runs
+    - Dropping and recreating the schema on every boot
+
+validator_checks:
+  fail_when:
+    - A seed script assigns a string literal to a NUMBER column
+    - A VARCHAR2 value exceeds the declared column precision
+    - A BLOB/CLOB column receives a plain string literal
+    - A SQL*Plus directive is present in a Flyway-managed SQL file
+    - A composite PK column is missing from INSERT or MERGE ON
+    - A table or column name in DML has no matching entry in input/db
+    - FlywayMigrationStrategy bean with repair() is absent when Flyway is enabled for the local-oracle/dev profile and the submodule touches Flyway-managed seed or migration scripts
+  warn_when:
+    - A string value is within precision but close to the limit (> 90% of declared size)
+    - A NUMBER value represents a boolean domain (0/1) without a comment explaining the encoding
+checklist:
+  when: "Backend generates or fixes Oracle seed/dev SQL (db/dev, Flyway locations, db/migration, DML) after database evidence classification identified Oracle schema evidence, or validator reviews such SQL."
+  analyst:
+    - "Apply this policy only after database evidence classification identifies Oracle schema evidence; primary source is classified Oracle direct_sql_script or migration_artifact evidence under input/db/**, secondary is legacy DAO SQL in input/code/**."
+    - "Cite classified input/db Oracle DDL (exact table and column names, types, precisions, composite PK constraints) in the task pack for every seed table in scope."
+    - "If Flyway is enabled for the local-oracle/dev profile and the submodule touches Flyway-managed seed or migration scripts: include the FlywayMigrationStrategy repair-then-migrate bean in backend scope."
+  backend:
+    - "Apply this policy only after database evidence classification identifies Oracle schema evidence; primary source is classified Oracle direct_sql_script or migration_artifact evidence under input/db/**, secondary is legacy DAO SQL in input/code/**."
+    - "Never invent table names, column names, column types, precisions or constraints; query CodeGraph or read classified input/db evidence directly before writing any MERGE/INSERT/UPDATE in an Oracle seed script."
+    - "Match DML table names to the exact name in classified Oracle CREATE TABLE evidence (case-insensitive but character-exact: no abbreviations, no underscores added or removed)."
+    - "Take INSERT/MERGE target column names from input/db, never from legacy DAO aliases or Java entity field names."
+    - "Before writing a MERGE, cross-check every column in the INSERT list against the DDL (mentally or via CodeGraph)."
+    - "NUMBER columns: always supply a numeric literal (e.g. 1, 0, 38); never a quoted string ('S', 'N', 'C0038', 'X') (ORA-01722 invalid number)."
+    - "VARCHAR2(n) / VARCHAR2(n CHAR) columns: every literal's byte/char count must be <= n; count the actual characters, never estimate; truncate or shorten the value and record the truncation in a comment."
+    - "BLOB columns: use EMPTY_BLOB(); never a string literal, TO_BLOB() or a hex string (ORA-01465 invalid hex number)."
+    - "CLOB columns: use EMPTY_CLOB() or a TO_CLOB(...) call; never a bare string literal longer than 4000 bytes."
+    - "DATE / TIMESTAMP columns: use TO_DATE('YYYY-MM-DD', 'YYYY-MM-DD') or TO_TIMESTAMP; never bare string literals."
+    - "Identify composite PKs by reading the CREATE TABLE DDL PRIMARY KEY constraint before writing the MERGE."
+    - "Put every NOT NULL PK column in BOTH the MERGE ON clause and the INSERT column/value list (a missing component fails with ORA-01400)."
+    - "Reference all PK columns with equality conditions in MERGE ON; a single-column ON clause for a composite PK leaves duplicate rows or causes ORA-00001."
+    - "After writing every string literal, verify len(value) <= declared precision."
+    - "If a legacy business code is longer than the DDL column: shorten it to fit and add a comment noting the truncation and confirming no downstream code references the literal string value."
+    - "Never use SQL*Plus directives in Flyway-managed SQL (Flyway runs via JDBC; ORA-00900): SET DEFINE OFF, SET SERVEROUTPUT ON/OFF, WHENEVER SQLERROR, SPOOL, CONNECT, HOST, @filename (script inclusion), or / on its own line to terminate PL/SQL (use the Flyway delimiter instead)."
+    - "Use only standard ANSI SQL DML (INSERT, UPDATE, DELETE, MERGE, SELECT), PL/SQL anonymous blocks delimited by BEGIN/END; with Flyway delimiter config, and Oracle DDL (ALTER TABLE, CREATE INDEX, etc.) only when absolutely required by the migration."
+    - "If Flyway is enabled for the local-oracle/dev profile and the submodule touches Flyway-managed seed or migration scripts: add a FlywayMigrationStrategy (org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy) bean in backend/src/main/java/<root_package>/config/DataSourceConfig.java with profile \"!test\"."
+    - "Implement it as `@Bean public FlywayMigrationStrategy flywayRepairThenMigrate() { return flyway -> { flyway.repair(); flyway.migrate(); }; }` (repair() clears success=0 rows; it is idempotent and safe)."
+    - "Never use the workarounds validate-on-migrate: false, deleting flyway_schema_history rows manually between runs, or dropping and recreating the schema on every boot."
+  validator:
+    - "Fail a seed script that assigns a string literal to a NUMBER column."
+    - "Fail a VARCHAR2 value exceeding the declared column precision."
+    - "Fail a BLOB/CLOB column receiving a plain string literal."
+    - "Fail a SQL*Plus directive present in a Flyway-managed SQL file."
+    - "Fail a composite PK column missing from INSERT or MERGE ON."
+    - "Fail a DML table or column name with no matching entry in input/db."
+    - "Fail when the FlywayMigrationStrategy bean with repair() is absent while Flyway is enabled for the local-oracle/dev profile and the submodule touches Flyway-managed seed or migration scripts."
+    - "Warn when a string value is within precision but above 90% of the declared size."
+    - "Warn when a NUMBER value represents a boolean domain (0/1) without a comment explaining the encoding."
+  fix:
+    - "Apply this policy only after database evidence classification identifies Oracle schema evidence; primary source is classified Oracle direct_sql_script or migration_artifact evidence under input/db/**, secondary is legacy DAO SQL in input/code/**."
+    - "Never invent table names, column names, column types, precisions or constraints; query CodeGraph or read classified input/db evidence directly before writing any MERGE/INSERT/UPDATE in an Oracle seed script."
+    - "Match DML table names to the exact name in classified Oracle CREATE TABLE evidence (case-insensitive but character-exact: no abbreviations, no underscores added or removed)."
+    - "Take INSERT/MERGE target column names from input/db, never from legacy DAO aliases or Java entity field names."
+    - "Before writing a MERGE, cross-check every column in the INSERT list against the DDL (mentally or via CodeGraph)."
+    - "NUMBER columns: always supply a numeric literal (e.g. 1, 0, 38); never a quoted string ('S', 'N', 'C0038', 'X') (ORA-01722 invalid number)."
+    - "VARCHAR2(n) / VARCHAR2(n CHAR) columns: every literal's byte/char count must be <= n; count the actual characters, never estimate; truncate or shorten the value and record the truncation in a comment."
+    - "BLOB columns: use EMPTY_BLOB(); never a string literal, TO_BLOB() or a hex string (ORA-01465 invalid hex number)."
+    - "CLOB columns: use EMPTY_CLOB() or a TO_CLOB(...) call; never a bare string literal longer than 4000 bytes."
+    - "DATE / TIMESTAMP columns: use TO_DATE('YYYY-MM-DD', 'YYYY-MM-DD') or TO_TIMESTAMP; never bare string literals."
+    - "Identify composite PKs by reading the CREATE TABLE DDL PRIMARY KEY constraint before writing the MERGE."
+    - "Put every NOT NULL PK column in BOTH the MERGE ON clause and the INSERT column/value list (a missing component fails with ORA-01400)."
+    - "Reference all PK columns with equality conditions in MERGE ON; a single-column ON clause for a composite PK leaves duplicate rows or causes ORA-00001."
+    - "After writing every string literal, verify len(value) <= declared precision."
+    - "If a legacy business code is longer than the DDL column: shorten it to fit and add a comment noting the truncation and confirming no downstream code references the literal string value."
+    - "Never use SQL*Plus directives in Flyway-managed SQL (Flyway runs via JDBC; ORA-00900): SET DEFINE OFF, SET SERVEROUTPUT ON/OFF, WHENEVER SQLERROR, SPOOL, CONNECT, HOST, @filename (script inclusion), or / on its own line to terminate PL/SQL (use the Flyway delimiter instead)."
+    - "Use only standard ANSI SQL DML (INSERT, UPDATE, DELETE, MERGE, SELECT), PL/SQL anonymous blocks delimited by BEGIN/END; with Flyway delimiter config, and Oracle DDL (ALTER TABLE, CREATE INDEX, etc.) only when absolutely required by the migration."
+    - "If Flyway is enabled for the local-oracle/dev profile and the submodule touches Flyway-managed seed or migration scripts: add a FlywayMigrationStrategy (org.springframework.boot.autoconfigure.flyway.FlywayMigrationStrategy) bean in backend/src/main/java/<root_package>/config/DataSourceConfig.java with profile \"!test\"."
+    - "Implement it as `@Bean public FlywayMigrationStrategy flywayRepairThenMigrate() { return flyway -> { flyway.repair(); flyway.migrate(); }; }` (repair() clears success=0 rows; it is idempotent and safe)."
+    - "Never use the workarounds validate-on-migrate: false, deleting flyway_schema_history rows manually between runs, or dropping and recreating the schema on every boot."

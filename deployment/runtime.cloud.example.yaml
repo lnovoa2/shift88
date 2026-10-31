@@ -1,0 +1,86 @@
+product: sem
+
+execution:
+  mode: cloud
+  default_agent: developer
+  default_output_format: json
+  markdown_output_enabled: false
+
+# Storage roots — two keys to redirect all persistent and runtime paths at once.
+# Individual paths.* entries below override derived defaults when set explicitly.
+# Use storage.* when paths.* entries are not needed; use paths.* for fine-grained control.
+#
+# Kubernetes (PVC + pod-local runtime):
+#   storage:
+#     workspace_root: /workspace    # PVC mounted here — input, output, pre-migration
+#     runtime_root: /runtime        # pod-local ephemeral disk — codegraph index
+#
+# Docker (all mounts under /app — this file uses explicit paths.* below instead):
+#   storage:
+#     workspace_root: /app
+#
+# Environment overrides (highest priority over config):
+#   SEM_WORKSPACE_ROOT=/workspace
+#   SEM_RUNTIME_ROOT=/runtime
+
+paths:
+  input_root: /app/input
+  ddl: /app/input/db
+  documentation: /app/input/documentation
+  output_root: /app/output  # logs always live in <output_root>/logs/
+  state_root: /app/output/generated/.migration-state
+  # In Docker Compose, SEM_LEGACY_CODE_ROOT, SEM_GENERATED_CODE_ROOT,
+  # SEM_LEGACY_GRAPH_ROOT and SEM_TARGET_GRAPH_ROOT are supplied by the
+  # centralized x-sem-paths routes in deployment/docker-compose.yml.
+
+launcher:
+  # No default model: each agent uses a model returned by its provider
+  # (GitHub Copilot), chosen in the dashboard (Agents & Stack).
+  workflow_agents:
+    prepare: analyst
+    implement:
+      - backend
+      - frontend
+    qa: validator
+    fix: fix
+  environment: {}
+  agents:
+    analyst:
+      label: Analyst
+      tone: Analyst
+      runner: copilot
+      available_runners: [copilot]
+      recipe: orchestration/recipes/analyst.yaml
+      instructions: orchestration/agents/analyst.md
+    backend:
+      label: Backend
+      tone: Developer
+      runner: copilot
+      available_runners: [copilot]
+      recipe: orchestration/recipes/backend.yaml
+      instructions: orchestration/agents/backend.md
+    frontend:
+      label: Frontend
+      tone: Developer
+      runner: copilot
+      available_runners: [copilot]
+      recipe: orchestration/recipes/frontend.yaml
+      instructions: orchestration/agents/frontend.md
+    validator:
+      label: Validator
+      tone: Qa
+      runner: copilot
+      available_runners: [copilot]
+      recipe: orchestration/recipes/validator.yaml
+      instructions: orchestration/agents/validator.md
+    fix:
+      label: Fix
+      tone: Fix
+      runner: copilot
+      available_runners: [copilot]
+      recipe: orchestration/recipes/fix.yaml
+      instructions: orchestration/agents/fix.md
+
+execution_cloud:
+  allow_parallel_runs_per_user: false
+  lock_scope: workspace

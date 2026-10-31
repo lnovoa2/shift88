@@ -1,0 +1,136 @@
+version: 1
+name: owasp-security-baseline
+status: active
+purpose: >
+  Common OWASP Top 10 security rules applicable to all target stacks.
+  Stack-specific extensions live in target-stacks/<stack>/skills/owasp-web-security-policy.yaml.
+
+rules:
+  A01_broken_access_control:
+    - Every endpoint that handles protected data or mutating operations must require explicit authentication.
+    - Public endpoints must be explicitly listed; protected is the default assumption.
+    - No hardcoded bypass of authentication checks (commented-out guards, always-true conditions, magic tokens).
+    - Authorisation must be enforced server-side — client-side-only checks are not sufficient.
+
+  A02_cryptographic_failures:
+    - Secrets, API keys, signing keys and passwords must come from environment variables or a secrets manager — never hardcoded in source code or committed config files.
+    - Do not store passwords in plain text. Use an approved hashing algorithm (bcrypt, Argon2) when the target application manages credentials.
+    - JWT or session signing secrets must be configurable via environment and must not default to a weak or predictable literal.
+    - Do not log secrets, tokens or credentials at any log level.
+
+  A03_injection:
+    - No dynamic SQL by string concatenation. Use parameterised queries, prepared statements or a safe ORM API.
+    - No shell execution with user-controlled input via string interpolation.
+    - No eval() or equivalent dynamic code execution with external data.
+    - Template engines must escape output by default; raw/unescaped rendering is only allowed for explicitly trusted server-controlled content.
+
+  A05_security_misconfiguration:
+    - Debug endpoints, admin consoles and internal diagnostic routes must not be reachable in production without authentication.
+    - Default or test credentials must be removed before closing a submodule.
+    - Error responses must not expose stack traces, internal paths or implementation details to the client.
+    - CORS must be configured to allow only the expected origins — wildcard is forbidden when credentials or protected data are involved.
+
+  A07_authentication_failures:
+    - A missing or invalid token must return 401 — never redirect to a login page for API endpoints, never silently proceed.
+    - Authentication endpoints must have rate limiting or attempt locking to prevent brute-force.
+    - Session tokens must have a finite expiry.
+
+  A09_logging_failures:
+    - Authentication failures (invalid token, expired token, missing credentials) must be logged with IP and path for incident response.
+    - Never log secrets, tokens, full PII or passwords — hash or truncate if a reference is needed.
+    - Sensitive actions (privilege escalation, config changes, destructive operations) must produce an audit-level log entry.
+
+  A10_ssrf:
+    - Server-side requests triggered by user-supplied URLs must not reach private network ranges (loopback 127.x/::1, RFC-1918 ranges 10.x/172.16-31.x/192.168.x, link-local 169.254.x).
+    - Use a standards-compliant URL parser to extract the hostname — do not rely on string prefix matching that is bypassed by userinfo, bracket notation or IPv4-mapped IPv6 (::ffff:).
+    - Block file:// and other non-http(s) schemes for outbound server-side requests.
+    - Unwrap IPv4-mapped IPv6 addresses (::ffff:w.x.y.z) before applying the blocklist.
+
+analyst_detection_patterns:
+  - Dynamic SQL or query string concatenation in legacy code
+  - Hardcoded credentials, secrets or API keys in source or config
+  - Shell execution with user-controlled parameters
+  - Unprotected admin, debug or diagnostic endpoints
+  - Authentication bypass patterns: always-true conditions, commented-out guards, open wildcard routes
+  - eval() or dynamic code execution with external data
+  - Error responses that expose internal paths or stack traces
+  - Log statements that output tokens, passwords or full PII
+  - User-supplied URLs passed to server-side HTTP clients, git clone, or file fetch operations without a validated hostname blocklist
+
+agent_responsibilities:
+  analyst:
+    - Apply analyst_detection_patterns before producing the task pack.
+    - Document each detected pattern as a security finding with risk level (LOW/MEDIUM/HIGH/CRITICAL).
+    - Specify auth requirements for every new or modified endpoint as acceptance criteria.
+    - Do not migrate hardcoded secrets — flag them as BLOCKED and require environment injection as a delivery condition.
+    - If no auth mechanism is available for protected endpoints, specify the minimum internal mechanism in the task pack.
+  backend:
+    - Every generated protected endpoint must have an explicit auth guard — no implicit open access.
+    - Signing secrets and credentials come from config or environment only — never literals.
+    - Use parameterised queries or ORM APIs exclusively — no string-concatenated SQL.
+    - Log authentication failures with IP and path; never log tokens or passwords.
+    - Error responses must not expose stack traces or internal paths.
+  frontend:
+    - Never use innerHTML, outerHTML, dangerouslySetInnerHTML or eval with API-sourced or user-controlled data. Use textContent or the framework safe rendering equivalent.
+    - Never embed secrets, API keys or signing material in frontend source or compiled bundles.
+    - Never expose internal API base URLs, debug flags or admin routes in production builds.
+    - CORS origin must match the approved deployment origin — do not configure wildcard origins for authenticated endpoints.
+  validator:
+    - FAIL if any protected endpoint is reachable without authentication.
+    - FAIL if dynamic SQL concatenation is found in generated backend code.
+    - FAIL if innerHTML/dangerouslySetInnerHTML/eval is used with API-sourced data in generated frontend code.
+    - FAIL if a secret or credential is hardcoded in generated code or config.
+    - FAIL if authentication failure paths produce no log output.
+    - FAIL if server-side requests accept user-supplied URLs without a validated private-range hostname blocklist.
+    - WARN if CORS is configured with a wildcard origin and the endpoint handles authenticated requests.
+  fix:
+    - Operate on the specific defect reported by the validator — do not rediscover rules independently.
+    - A03 fix: replace concatenated SQL with a parameterised form — do not just wrap it in a try/catch.
+    - A01 fix: add the explicit auth guard — do not remove or downgrade the requirement.
+    - A02 fix: move the hardcoded secret to an environment variable and document the variable name.
+    - Do not route security defects back to analyst unless the task pack fundamentally misspecified the auth requirement.
+    - "A10 fix: parse the user URL with a stdlib parser, extract hostname, unwrap ::ffff: IPv4-mapped prefix, then reject against the full private-range and loopback blocklist."
+checklist:
+  when: "Any target stack; scope adds or modifies endpoints, authentication, secrets, queries, shell or dynamic execution, rendering of external data, CORS, logging or server-side URL fetching."
+  analyst:
+    - "Before producing the task pack, scan legacy code for: dynamic SQL or query concatenation; hardcoded credentials, secrets or API keys in source or config; shell execution with user-controlled parameters; unprotected admin, debug or diagnostic endpoints."
+    - "Also scan for: auth bypass patterns (always-true conditions, commented-out guards, open wildcard routes); eval() or dynamic code execution with external data; error responses exposing internal paths or stack traces; logs outputting tokens, passwords or full PII; user-supplied URLs passed to server-side HTTP clients, git clone or file fetch without a validated hostname blocklist."
+    - "Document each detected pattern as a security finding with risk level LOW, MEDIUM, HIGH or CRITICAL."
+    - "Specify auth requirements for every new or modified endpoint as acceptance criteria; protected is the default and public endpoints must be explicitly listed."
+    - "Never migrate hardcoded secrets: flag them BLOCKED and require environment injection as a delivery condition."
+    - "If no auth mechanism exists for protected endpoints: specify the minimum internal mechanism in the task pack."
+  backend:
+    - "A01: require explicit authentication on every endpoint handling protected data or mutating operations; protected is the default; list public endpoints explicitly."
+    - "A01: never hardcode auth bypasses (commented-out guards, always-true conditions, magic tokens); enforce authorization server-side, never client-side only."
+    - "A02: take secrets, API keys, signing keys and passwords from environment variables or a secrets manager; never hardcode them in source or committed config."
+    - "A02: never store plain-text passwords; hash with bcrypt or Argon2 when the application manages credentials; make JWT/session signing secrets environment-configurable with no weak or predictable default literal."
+    - "A03: use parameterised queries, prepared statements or a safe ORM API; never build SQL by string concatenation."
+    - "A03: never interpolate user-controlled input into shell execution; never eval() or dynamically execute external data; keep template output escaped by default (raw rendering only for trusted server-controlled content)."
+    - "A05: never expose debug endpoints, admin consoles or diagnostic routes in production without authentication; remove default or test credentials before closing the submodule."
+    - "A05: never expose stack traces, internal paths or implementation details in error responses; allow only expected CORS origins and never wildcard when credentials or protected data are involved."
+    - "A07: return 401 for missing or invalid tokens on API endpoints; never redirect to a login page or silently proceed; rate-limit or lock authentication endpoints; give session tokens a finite expiry."
+    - "A09: log authentication failures (invalid, expired or missing credentials) with IP and path; write audit-level entries for privilege escalation, config changes and destructive operations."
+    - "A09: never log secrets, tokens, full PII or passwords at any level; hash or truncate when a reference is needed."
+    - "A10: block server-side requests from user-supplied URLs to loopback (127.x, ::1), RFC-1918 (10.x, 172.16-31.x, 192.168.x) and link-local (169.254.x) ranges."
+    - "A10: parse URLs with a standards-compliant parser (never string-prefix matching bypassable by userinfo, brackets or IPv4-mapped IPv6), unwrap ::ffff:w.x.y.z before the blocklist, and block file:// and non-http(s) schemes."
+  frontend:
+    - "Never use innerHTML, outerHTML, dangerouslySetInnerHTML or eval with API-sourced or user-controlled data; use textContent or the framework's safe rendering equivalent."
+    - "Never embed secrets, API keys or signing material in frontend source or compiled bundles."
+    - "Never expose internal API base URLs, debug flags or admin routes in production builds."
+    - "Match the CORS origin to the approved deployment origin; never configure wildcard origins for authenticated endpoints."
+    - "Never rely on client-side-only authorization checks; authorization is enforced server-side."
+  validator:
+    - "FAIL if any protected endpoint is reachable without authentication."
+    - "FAIL if dynamic SQL concatenation is found in generated backend code."
+    - "FAIL if innerHTML, dangerouslySetInnerHTML or eval is used with API-sourced data in generated frontend code."
+    - "FAIL if a secret or credential is hardcoded in generated code or config."
+    - "FAIL if authentication failure paths produce no log output."
+    - "FAIL if server-side requests accept user-supplied URLs without a validated private-range hostname blocklist."
+    - "WARN if CORS uses a wildcard origin and the endpoint handles authenticated requests."
+  fix:
+    - "Fix only the specific defect reported by the validator; never rediscover rules independently."
+    - "A03 fix: replace concatenated SQL with a parameterised form; never just wrap it in try/catch."
+    - "A01 fix: add the explicit auth guard; never remove or downgrade the requirement."
+    - "A02 fix: move the hardcoded secret to an environment variable and document the variable name."
+    - "A10 fix: parse the user URL with a stdlib parser, extract the hostname, unwrap the ::ffff: IPv4-mapped prefix, then reject against the full private-range and loopback blocklist."
+    - "Never route security defects back to analyst unless the task pack fundamentally misspecified the auth requirement."

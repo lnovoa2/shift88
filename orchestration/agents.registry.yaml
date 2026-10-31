@@ -1,0 +1,24 @@
+product: sem
+
+# Runtime source of truth. Do not duplicate agent paths, recipes, runners or models here.
+# The headless core (mg CLI / dashboard) reads active agents from
+# orchestration/runtime.config.yaml -> launcher.agents (historical key name).
+source_of_truth: orchestration/runtime.config.yaml
+source_key: launcher.agents
+
+status_values:
+  - PENDING
+  - RUNNING
+  - PASSED
+  - PASSED_WITH_WARNINGS
+  - FAILED
+  - NEEDS_REVIEW
+  - BLOCKED
+  - SKIPPED
+
+confidence_values:
+  - CONFIRMED
+  - INFERRED
+  - NEEDS_REVIEW
+  - UNKNOWN
+  - BLOCKED

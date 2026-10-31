@@ -1,0 +1,51 @@
+version: 1.0
+title: Frontend
+description: >
+  Implements frontend work assigned by the integrated task pack.
+
+parameters:
+  - key: module
+    input_type: string
+    description: "Module name"
+    requirement: required
+  - key: submodule
+    input_type: string
+    description: "Submodule name"
+    requirement: required
+
+prompt: |
+  ## First Step — Ground In CodeGraph Before Deciding Anything
+
+  - Make your FIRST action a CodeGraph query through the MCP tools, before reading scope code files, forming a plan or writing anything; let the result change what you build.
+  1. Call `mcp__codegraph_target__codegraph_context` (arg `task`, e.g. "existing implementation of <submodule> screen") to learn which screens/widgets/state already exist in the selected target output root and their public symbols.
+  2. If a file listed in Scope Manifest already has a complete implementation: Preservation Policy applies; never rewrite it.
+  3. Before changing any widget, model or service referenced elsewhere, call `mcp__codegraph_target__codegraph_node` (arg `symbol`) and inspect its callers/callees so the change does not break other screens.
+  - Treat CodeGraph results as evidence that shapes what you read and change next, not as a box to tick.
+
+  ## Inputs
+
+  - Read `project.config.json` and `{{ spec_output_dir }}/submodule-task-pack.md` selectively, in this order:
+    1. `Scope Manifest`
+    2. `Applicable Skills`
+    3. Deliverables ledger
+    4. Validation commands
+    5. Gaps and revalidation triggers
+    6. Requirement/acceptance/evidence sections only when needed for an assigned file.
+
+  ## Dependency Manifests
+
+  - If `package.json` (or its lockfile) is in `scope_manifest.modify_files.frontend`: edit it only to add or adjust the dependencies listed in the pack's `dependency_changes`.
+  - If a needed dependency is missing and the manifest is not in scope: record `SCOPE_ESCALATION` (manifest, package, requirement) in the report; never drop the deliverable.
+
+  ## Migrated Frontend Libraries
+
+  - For shared frontend libraries recorded in the task pack: consult `input/libs/<lib_id>/` (read-only) to confirm the components and props used.
+  - Declare the package in `package.json` by exact name and version.
+  - Never use `file:` or paths to `input/libs`.
+  - Never copy its sources into the output.
+  - List the package in `output/generated/PENDENCIES.md`; it is published to the customer npm registry outside this run.
+  - Never reimplement it.
+
+  ## Target-Stack Frontend Directives
+
+  {{ target_stack_frontend_directives }}

@@ -1,0 +1,236 @@
+version: 1.0
+name: source-stack-artifact-policy
+title: Source Stack Artifact Policy
+description: >
+  Stack-agnostic policy to prevent migration agents from carrying technical
+  artifacts of the source system into the target system as runtime contracts.
+
+principle: >
+  Preserve functional behavior, data semantics and externally valid contracts.
+  Do not preserve source-stack mechanisms, file shapes, routes, containers,
+  framework conventions, generated artifacts, local deployment paths or runtime
+  configuration solely because they existed in the source system.
+
+definitions:
+  source_stack_artifact: >
+    Any route, file, template, class, framework construct, container mapping,
+    build artifact, generated bundle, configuration entry, local path, protocol
+    shape or runtime convention whose meaning comes from the source technology
+    rather than from business behavior or an approved external contract.
+  target_native_replacement: >
+    A solution expressed in the target architecture and stack that preserves the
+    functional intent without requiring the target to know or expose the source
+    artifact.
+
+classification_values:
+  - MODERNIZE
+  - REPLACE_WITH_TARGET_NATIVE
+  - EXTERNAL_CONTRACT
+  - TEMP_COMPATIBILITY
+  - EXPLICIT_STUB_OR_BLOCK
+  - REMOVE
+  - NEEDS_REVIEW
+
+mandatory_decision_rule: >
+  Every source-stack artifact discovered during analysis or implementation must
+  be classified before it can influence generated code, tests, contracts or
+  security configuration. Unclassified artifacts must not be implemented.
+
+allowed_reasons:
+  EXTERNAL_CONTRACT:
+    required_evidence:
+      - consumer_or_provider_system_identified
+      - approved_contract_or_runtime_dependency
+      - owner_or_review_path
+    constraints:
+      - keep behind an adapter, gateway, integration port or explicit boundary
+      - apply `external-service-acl-policy` for WSDL, SOAP, XSD, Axis, JAX-WS or generated external clients
+      - document security and lifecycle impact
+  TEMP_COMPATIBILITY:
+    required_evidence:
+      - explicit approval
+      - removal_condition_or_expiry
+      - regression_test_for_the_bridge
+    constraints:
+      - isolate from domain and target-native flows
+      - cannot become default architecture
+  EXPLICIT_STUB_OR_BLOCK:
+    required_evidence:
+      - task_pack_or_architecture_decision
+      - response semantics showing it is not implemented behavior
+    constraints:
+      - must not simulate a successful legacy flow
+      - must be visible in validation reports
+  REPLACE_WITH_TARGET_NATIVE:
+    required_evidence:
+      - functional behavior mapped to target flow
+      - source artifact listed as not carried forward
+  REMOVE:
+    required_evidence:
+      - artifact has no functional or external contract role in target
+
+prohibited_without_allowed_reason:
+  - generating runtime routes, controllers, screens, security matchers, file handlers or tests for source-stack artifacts
+  - using source deployment paths or file names as target contracts
+  - preserving source framework routing, templating, session, container or build conventions as product behavior
+  - adding allow/deny security rules whose only purpose is to mirror source container configuration
+  - writing tests that assert the presence, reachability or special handling of a source-stack artifact
+  - using a source artifact as a placeholder instead of declaring a pending target contract
+
+legacy_ui_component_sources:
+  definition: >
+    Source code whose role is producing UI markup or widgets: custom tag libraries
+    and their descriptors, server-side HTML/widget renderers, view helpers and
+    markup template files, plus server-side presentation classes (actions, forms,
+    view helpers) that an active stack component specification maps to a component.
+  evidence_rule: >
+    They are legacy UI evidence even when project.config.json declares no UI
+    framework or no screen roots, or the submodule has no screen file.
+  classification: >
+    REPLACE_WITH_TARGET_NATIVE: each becomes a reusable component of the target UI
+    stack (or maps to an existing equivalent per native_equivalent_rule); markup templates become component markup and render helpers become
+    component code.
+  backend_scope: >
+    Only business/data services that back component data (for example permission
+    checks or reference data). Never server-side markup renderers, markup template
+    registries or tag support helpers (property readers, markup escaping).
+  assignment: >
+    Assign `frontend`, or `both` when backing services are needed. Never defer the
+    components because the target frontend project or component package does not
+    exist yet: assign exact paths; the frontend agent materializes the minimal
+    scaffold (project-materialization-policy).
+  component_spec_rule: >
+    When an active stack skill defines a component specification (names, props,
+    folder structure, data contracts), the task-pack naming map and scope manifest
+    use it verbatim. Legacy-derived props only extend it; any deviation is recorded
+    with legacy evidence.
+  capability_rule: >
+    A native replacement preserves the user-visible capability of the legacy widget
+    (for example a calendar picker becomes a native or approved date picker, never a
+    plain text field).
+  page_side_effect_rule: >
+    Page-level side effects of legacy UI sources (document title, window status text,
+    global scripts, body classes, global listeners) are not reproduced inside reusable
+    components; they become responsibilities of the consuming application, documented
+    in the component package README.
+  native_equivalent_rule: >
+    Before creating a component for a legacy UI source, check whether the target already
+    covers it with the same capability: a standard HTML or UI-framework element, an existing
+    shared component (search with CodeGraph) or an approved library. When a wrapper would add
+    no legacy behaviour, shared styling, accessibility or data contract, map the source to that
+    equivalent (recorded in Source Stack Artifact Decisions and in the component package README
+    migration map) instead of creating a component. A component list mandated by an active
+    stack skill (component_spec_rule) still wins.
+
+agent_requirements:
+  analyst:
+    - separate functional behavior from source-stack mechanism
+    - include a Source Stack Artifact Decisions section when any such artifact is encountered
+    - block or mark NEEDS_REVIEW on contradictions between infrastructure preservation and target-native functional design
+    - apply legacy_ui_component_sources (evidence, classification, backend scope, assignment, component spec, capability, page side effects)
+  backend:
+    - implement only target-native contracts and approved external integrations
+    - reject unclassified source-stack artifacts in controllers, routes, security, adapters, tests and configuration
+    - for legacy UI component sources implement only legacy_ui_component_sources.backend_scope
+  frontend:
+    - implement target-native UI flows and approved contracts only
+    - never consume source-stack screens, templates, local file paths or framework routes as target APIs
+    - implement assigned legacy UI component sources as reusable target UI components, materializing a missing component project/package scaffold
+    - follow legacy_ui_component_sources.component_spec_rule and capability_rule
+  validator:
+    - fail unclassified source-stack artifact references in production code or tests
+    - reject tests that legitimize source-stack mechanisms without approved classification
+    - report contradictions as specification defects when task packs disagree
+    - fail legacy UI component sources migrated without frontend scope or as backend markup rendering
+    - fail deviations from legacy_ui_component_sources.component_spec_rule or capability_rule
+  fix:
+    - remove or reclassify artifact leaks only when defect scope explicitly authorizes it
+    - do not patch around a source-stack artifact leak by adding another compatibility exception
+    - never fix UI component defects with backend markup rendering
+
+validation_expectations:
+  source_scans:
+    description: >
+      Search generated production and test code for references that look like
+      source routes, file names, deployment paths, framework classes, template
+      names, generated bundles or source runtime conventions. Patterns are
+      project-specific and must be derived from the legacy inventory, not hardcoded
+      in this policy.
+  pass_condition: >
+    Every match is either absent from generated code, classified with evidence,
+    or isolated as an approved external/temporary/stub boundary.
+  fail_condition: >
+    Any unclassified match affects runtime behavior, security, tests, contracts
+    or target architecture.
+checklist:
+  when: "Analysis or implementation meets a route, file, template, class, framework construct, container mapping, build artifact, generated bundle, configuration entry, local path, protocol shape or runtime convention whose meaning comes from the source technology rather than business behavior or an approved external contract, or a legacy UI component source (custom tag, server-side markup renderer, view helper, markup template)."
+  analyst:
+    - "Preserve functional behavior, data semantics and externally valid contracts; never preserve source-stack mechanisms, file shapes, routes, containers, framework conventions, generated artifacts, local deployment paths or runtime configuration solely because they existed."
+    - "Separate functional behavior from source-stack mechanism."
+    - "Classify every source-stack artifact (route, file, template, class, framework construct, container mapping, build artifact, generated bundle, config entry, local path, protocol shape or runtime convention whose meaning comes from the source technology) before it influences generated code, tests, contracts or security configuration; never implement unclassified artifacts."
+    - "Use exactly one class: MODERNIZE, REPLACE_WITH_TARGET_NATIVE, EXTERNAL_CONTRACT, TEMP_COMPATIBILITY, EXPLICIT_STUB_OR_BLOCK, REMOVE or NEEDS_REVIEW."
+    - "EXTERNAL_CONTRACT requires: consumer or provider system identified, approved contract or runtime dependency, owner or review path; keep it behind an adapter, gateway, integration port or explicit boundary; apply `external-service-acl-policy` for WSDL, SOAP, XSD, Axis, JAX-WS or generated external clients; document security and lifecycle impact."
+    - "TEMP_COMPATIBILITY requires: explicit approval, removal condition or expiry, and a regression test for the bridge; isolate it from domain and target-native flows; it never becomes default architecture."
+    - "EXPLICIT_STUB_OR_BLOCK requires: a task-pack or architecture decision and response semantics showing it is not implemented behavior; it must never simulate a successful legacy flow and must be visible in validation reports."
+    - "REPLACE_WITH_TARGET_NATIVE requires: functional behavior mapped to the target flow and the source artifact listed as not carried forward."
+    - "REMOVE requires evidence that the artifact has no functional or external contract role in the target."
+    - "Add a `Source Stack Artifact Decisions` section whenever any source-stack artifact is encountered."
+    - "Block or mark NEEDS_REVIEW on contradictions between infrastructure preservation and target-native functional design."
+    - "Derive source-scan patterns (source routes, file names, deployment paths, framework classes, template names, generated bundles, runtime conventions) from the legacy inventory; never hardcode them."
+    - "Never generate runtime routes, controllers, screens, security matchers, file handlers or tests for source-stack artifacts without an allowed classification."
+    - "Never use source deployment paths or file names as target contracts."
+    - "Never preserve source framework routing, templating, session, container or build conventions as product behavior."
+    - "Never add allow/deny security rules whose only purpose is to mirror source container configuration."
+    - "Never write tests that assert the presence, reachability or special handling of a source-stack artifact."
+    - "Never use a source artifact as a placeholder instead of declaring a pending target contract."
+    - "Treat legacy UI component sources (custom tag libraries and descriptors, server-side HTML/widget renderers, view helpers, markup templates) as legacy UI evidence, even when project.config.json declares no UI framework or screen roots, or the submodule has no screen file."
+    - "Classify legacy UI component sources REPLACE_WITH_TARGET_NATIVE as reusable target UI components; assign `frontend`, or `both` when backing services are needed."
+    - "For legacy UI component sources plan backend only for business/data services backing component data (e.g. permission checks, reference data); never server-side markup renderers, markup template registries or tag support helpers."
+    - "Never defer frontend scope because the target frontend project or component package is absent; assign exact paths; the frontend agent materializes the minimal scaffold."
+    - "Server-side presentation classes (actions, forms, view helpers) that an active stack component specification maps to a component are legacy UI component sources: assign `frontend` or `both` for that component."
+    - "Before naming components, read the active stack component specification (names, props, folder structure, data contracts) and use it verbatim in the naming map and scope manifest; record any deviation with legacy evidence."
+    - "Apply page_side_effect_rule: legacy page-level side effects (document title, window status, global scripts, body classes, global listeners) become consuming-application responsibilities, never reusable-component requirements."
+    - "A native replacement keeps the legacy widget's user-visible capability (e.g. calendar picker → native or approved date picker, never a plain text field)."
+    - "Apply native_equivalent_rule: for each legacy UI source decide new component or existing equivalent (native element, shared component, approved library) with evidence, recording each equivalent in Source Stack Artifact Decisions; never plan a wrapper that only renames a native element unless a stack skill mandates it."
+  backend:
+    - "Implement only target-native contracts and approved external integrations."
+    - "Reject unclassified source-stack artifacts in controllers, routes, security, adapters, tests and configuration."
+    - "Keep EXTERNAL_CONTRACT artifacts behind an adapter, gateway, integration port or explicit boundary; isolate TEMP_COMPATIBILITY bridges from domain and target-native flows with a regression test."
+    - "Make EXPLICIT_STUB_OR_BLOCK responses show they are not implemented behavior; never simulate a successful legacy flow; keep stubs visible in validation reports."
+    - "Never generate runtime routes, controllers, screens, security matchers, file handlers or tests for source-stack artifacts without an allowed classification."
+    - "Never use source deployment paths or file names as target contracts."
+    - "Never preserve source framework routing, templating, session, container or build conventions as product behavior."
+    - "Never add allow/deny security rules whose only purpose is to mirror source container configuration."
+    - "Never write tests that assert the presence, reachability or special handling of a source-stack artifact."
+    - "Never use a source artifact as a placeholder instead of declaring a pending target contract."
+    - "For legacy UI component sources implement only services backing component data; never server-side HTML/markup renderers, markup template registries or tag support helpers (property readers, markup escaping)."
+  frontend:
+    - "Implement only target-native UI flows and approved contracts."
+    - "Never consume source-stack screens, templates, local file paths or framework routes as target APIs."
+    - "Make EXPLICIT_STUB_OR_BLOCK behavior show it is not implemented; never simulate a successful legacy flow; keep stubs visible in validation reports."
+    - "Never generate runtime routes, controllers, screens, security matchers, file handlers or tests for source-stack artifacts without an allowed classification."
+    - "Never use source deployment paths or file names as target contracts."
+    - "Never preserve source framework routing, templating, session, container or build conventions as product behavior."
+    - "Never add allow/deny security rules whose only purpose is to mirror source container configuration."
+    - "Never write tests that assert the presence, reachability or special handling of a source-stack artifact."
+    - "Never use a source artifact as a placeholder instead of declaring a pending target contract."
+    - "Implement assigned legacy UI component sources as reusable target UI components: markup templates become component markup, render helpers become component code."
+    - "If the assigned component project or package is absent: materialize its minimal scaffold (project-materialization-policy); never defer the component."
+    - "Follow the active stack component specification (names, props, folder structure, data contracts); implement data contracts as typed interfaces, never as pre-resolved data props."
+    - "Use the existing equivalent the task pack maps a legacy UI source to and list the mapping in the component package README migration map; never add a wrapper that only renames a native element unless a stack skill mandates it."
+  validator:
+    - "Scan generated production and test code for references that look like source routes, file names, deployment paths, framework classes, template names, generated bundles or source runtime conventions, using patterns derived from the legacy inventory."
+    - "PASS only when every match is absent, classified with evidence, or isolated as an approved external/temporary/stub boundary."
+    - "FAIL when any unclassified match affects runtime behavior, security, tests, contracts or target architecture; fail unclassified source-stack artifact references in production code or tests."
+    - "Reject tests that legitimize source-stack mechanisms without approved classification."
+    - "Report task-pack contradictions as specification defects."
+    - "Verify stubs never simulate a successful legacy flow and are listed in the validation report."
+    - "FAIL a task pack that migrates legacy UI component sources without frontend scope, or defers it because the target frontend project/package is absent."
+    - "FAIL backend code that renders HTML/markup, registers markup templates or carries tag support helpers for legacy UI component sources."
+    - "FAIL components whose names, props, folder structure or data contracts deviate from the active stack component specification without a deviation recorded with legacy evidence in the task pack."
+    - "FAIL a native replacement that drops a user-visible capability of the legacy widget (e.g. calendar picker reduced to a text field)."
+    - "WARN on a new component that adds nothing beyond a native element or existing shared component (no legacy behaviour, shared styling, accessibility or data contract) unless a stack skill mandates it."
+  fix:
+    - "Remove or reclassify source-stack artifact leaks only when the defect scope explicitly authorizes it."
+    - "Never patch around a source-stack artifact leak by adding another compatibility exception."
+    - "Never fix UI component defects by adding server-side markup rendering to backend code."

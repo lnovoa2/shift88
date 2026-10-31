@@ -1,0 +1,40 @@
+version: 1.0
+stack:
+  id: java_react
+  status: ACTIVE
+skills:
+  common: inherit
+  specific:
+  - orchestration/target-stacks/java-spring/skills/java-spring-stack-definition.yaml
+mandatory_skills:
+  backend:
+  - orchestration/target-stacks/java-spring/skills/backend-global-hexagonal-policy.yaml
+  validator:
+  - orchestration/target-stacks/java-spring/skills/backend-global-hexagonal-policy.yaml
+pre_migration:
+- id: schema-data-libraries
+  title: Schema data libraries
+  detector: ddl_schemas
+  agent: backend
+  recipe: orchestration/target-stacks/java-spring/recipes/schema-data-library.yaml
+  unit_name: '{unit_key}-data'
+  staging_dir: schema-data-libraries/{unit_name}
+  promote_to: migrated_libraries
+  validate: mvn -B install
+  install: mvn -B -q install -DskipTests
+  installed_check: maven_local_repository
+  exclude_on_promote:
+  - target
+  max_attempts: 3
+  completeness:
+    required_kinds:
+    - TABLE
+    - VIEW
+    declaration_glob: src/main/java/**/*.java
+    declaration_pattern: '@Table\s*\([^)]*?\bname\s*=\s*"(?P<name>(?:\\"|[^"])+)"'
+    inventory_file: SCHEMA-INVENTORY.md
+    gap_marker: NEEDS_REVIEW
+  skills:
+  - orchestration/target-stacks/java-spring/skills/java-spring-stack-definition.yaml
+  - orchestration/target-stacks/java-spring/skills/schema-data-library-policy.yaml
+  - orchestration/target-stacks/java-spring/skills/jpa-persistence-policy.yaml

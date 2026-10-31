@@ -1,0 +1,94 @@
+version: 1.1
+title: No Legacy UI Policy
+description: >
+  Governs target UI decisions for legacy behavior with no screen evidence,
+  especially batch, scheduled, console and service-only processes. Legacy UI
+  behavior is always authoritative when later discovered.
+
+configuration:
+  property: project.config.json -> frontend.background_process_ui.enabled
+  default: false
+
+decision_rule:
+  - If legacy screen evidence exists for the process, migrate the legacy screen behavior.
+  - If no legacy screen evidence exists for the process, design a target operator screen.
+  - A derived target screen must never override, reduce or contradict discovered legacy screen functionality.
+  - Legacy UI component sources (custom tags, server-side markup renderers, view helpers, markup templates) are legacy UI evidence, never no-UI behavior; this policy never removes their frontend scope (source-stack-artifact-policy).
+
+background_process_ui_rule:
+  applies_when:
+    - "`frontend.background_process_ui.enabled` is true"
+    - the selected submodule migrates a background process or non-interactive execution flow
+    - no legacy screen is evidenced for that behavior
+  rule: >
+    The analyst must design the initial target operator screen in the first task pack.
+    Do not defer this UI decision and do not rely on an orchestrator re-run or enforcement pass.
+  assignment:
+    - "use `frontend` when existing backend contracts already support the screen"
+    - "use `both` when backend/OpenAPI/API-client work is needed in the same submodule"
+    - "do not use `backend` with `frontend: []` for an applicable background process"
+
+new_ui_decision_required_fields:
+  - reason
+  - ui_surface_id
+  - source_behavior
+  - screen_purpose
+  - displayed_state
+  - allowed_actions
+  - api_contracts
+  - route_and_menu
+  - replacement_policy
+  - out_of_scope
+
+analyst_requirements:
+  - Set `legacy_ui_evidence: NONE` when no legacy screen exists.
+  - Derive `ui_surface_id` from `frontend.background_process_ui.scope` as `bgp-ui-<sanitized_scope>`.
+  - List concrete frontend paths in `scope_manifest.new_files.frontend` or `scope_manifest.modify_files.frontend`.
+  - Trace every displayed field and allowed action to legacy behavior, target requirements, generated contracts or a named gap.
+  - Add gap `UI-DESIGN-DERIVED` for newly designed UI from non-UI legacy behavior.
+  - If a later submodule discovers legacy screen evidence for the same process, legacy functionality becomes authoritative. Replace, remove or adapt the derived screen to match that legacy behavior, and record route, menu and API ownership changes.
+  - Do not keep a derived target screen when it contradicts or omits behavior from a discovered legacy screen.
+  - Do not append `NEW_UI_DECISION_DEFERRED` for this case.
+
+frontend_requirements:
+  - Implement frontend only when the task pack assigns frontend paths and includes `New UI Decision`.
+  - Use only the task pack's displayed state, allowed actions, API contracts and route/menu decision.
+  - Do not create fake/local-only APIs to compensate for missing backend scope.
+
+validator_requirements:
+  - Fail applicable task packs that assign only backend scope, omit `New UI Decision`, or leave frontend paths empty.
+  - Fail screens exposing actions not listed in `allowed_actions`.
+  - Report a defect if a backend controller is cited as satisfying the UI requirement.
+  - Report a defect if `NEW_UI_DECISION_DEFERRED` is used for an applicable background-process UI.
+  - Report a defect if a derived screen remains authoritative after legacy screen evidence for the same process is discovered.
+checklist:
+  when: "Scope migrates a batch, scheduled, console, service-only, integration-only or other non-interactive process, or has no legacy screen evidence (project.config.json -> frontend.background_process_ui.enabled, default false)."
+  analyst:
+    - "Treat legacy UI behavior as always authoritative when discovered."
+    - "If legacy screen evidence exists for the process: migrate the legacy screen behavior."
+    - "If no legacy screen evidence exists for the process: design a target operator screen."
+    - "Legacy UI component sources (custom tags, server-side markup renderers, view helpers, markup templates) are legacy UI evidence, never no-UI behavior; never remove their frontend scope under this policy."
+    - "Never let a derived target screen override, reduce or contradict discovered legacy screen functionality."
+    - "If `frontend.background_process_ui.enabled` is true, the submodule migrates a background or non-interactive flow, and no legacy screen is evidenced: design the initial target operator screen in this first task pack."
+    - "Never defer this UI decision and never rely on an orchestrator re-run or enforcement pass."
+    - "Assign `frontend` when existing backend contracts already support the screen; assign `both` when backend/OpenAPI/API-client work is needed in the same submodule; never use `backend` with `frontend: []` for an applicable background process."
+    - "Set `legacy_ui_evidence: NONE` when no legacy screen exists."
+    - "Derive `ui_surface_id` from `frontend.background_process_ui.scope` as `bgp-ui-<sanitized_scope>`."
+    - "Add `New UI Decision` with fields: reason, ui_surface_id, source_behavior, screen_purpose, displayed_state, allowed_actions, api_contracts, route_and_menu, replacement_policy, out_of_scope."
+    - "List concrete frontend paths in `scope_manifest.new_files.frontend` or `scope_manifest.modify_files.frontend`."
+    - "Trace every displayed field and allowed action to legacy behavior, target requirements, generated contracts or a named gap."
+    - "Add gap `UI-DESIGN-DERIVED` for UI newly designed from non-UI legacy behavior."
+    - "If a later submodule discovers legacy screen evidence for the same process: make legacy functionality authoritative; replace, remove or adapt the derived screen; record route, menu and API ownership changes."
+    - "Never keep a derived target screen that contradicts or omits behavior from a discovered legacy screen."
+    - "Never append `NEW_UI_DECISION_DEFERRED` for this case."
+  frontend:
+    - "Implement frontend only when the task pack assigns frontend paths and includes `New UI Decision`."
+    - "Use only the task pack's displayed state, allowed actions, API contracts and route/menu decision."
+    - "Never create fake or local-only APIs to compensate for missing backend scope."
+    - "If legacy screen evidence is discovered for the same process: match the legacy behavior; never keep a derived screen that contradicts or omits it."
+  validator:
+    - "Fail applicable task packs that assign only backend scope, omit `New UI Decision`, or leave frontend paths empty."
+    - "Fail screens exposing actions not listed in `allowed_actions`."
+    - "Report a defect if a backend controller is cited as satisfying the UI requirement."
+    - "Report a defect if `NEW_UI_DECISION_DEFERRED` is used for an applicable background-process UI."
+    - "Report a defect if a derived screen remains authoritative after legacy screen evidence for the same process is discovered."

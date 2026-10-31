@@ -1,0 +1,278 @@
+"""
+pipeline.py — Orchestrates the full Documentation Intake & Normalization phase.
+
+run_intake(project_root) is the single public entry point.
+
+Steps:
+  1. Discovery    — scan input/documentation/ and build DocumentInventory
+  2. Validation   — check that processable docs exist
+  3. Parsing      — parse each doc using format-specific parsers
+  4. Extraction   — extract functional elements
+  5. Normalisation— merge into a CanonicalModel
+  6. Viability    — evaluate and attach ViabilityReport
+  7. Persistence  — write pre-migration artefacts
+  8. Adapter      — prepare engine metadata without writing input/**
+
+Idempotency: if input hashes haven't changed, return the stored model without
+re-running the expensive extraction/normalisation steps.
+"""
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, List, Optional
+
+from . import artifact_gen as _artifact_gen
+from . import discovery as _discovery
+from . import extractor as _extractor
+from . import normalizer as _normalizer
+from . import parsers as _parsers
+from . import store as _store
+from . import validator as _validator
+from .model import (
+    CanonicalModel,
+    ViabilityLevel,
+    ViabilityReport,
+)
+
+# ── Result type ───────────────────────────────────────────────────────────────
+
+@dataclass
+class IntakeResult:
+    success: bool
+    model: Optional[CanonicalModel]
+    viability: Optional[ViabilityReport]
+    errors: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+    was_cached: bool = False
+
+    @property
+    def can_migrate(self) -> bool:
+        if not self.success or self.viability is None:
+            return False
+        # Cached results carry the stored viability but not the full model.
+        if self.model is None and not self.was_cached:
+            return False
+        return self.viability.level not in (
+            ViabilityLevel.BLOCKED,
+            ViabilityLevel.INSUFFICIENT,
+        )
+
+    @property
+    def viability_level(self) -> str:
+        if self.viability:
+            return self.viability.level.value
+        return "UNKNOWN"
+
+    def viability_details(self) -> dict:
+        """Why the documentation got its viability level, and what to do about it."""
+        v = self.viability
+        if v is None:
+            return {"level": self.viability_level, "summary": "", "reasons": [], "recommendations": [], "requires_human_review": []}
+        return {
+            "level": v.level.value,
+            "summary": v.summary,
+            "reasons": list(v.reasons),
+            "recommendations": list(v.recommendations),
+            "requires_human_review": list(v.requires_human_review),
+        }
+
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+
+def _log(msg: str) -> None:
+    print(f"[doc_intake] {msg}", file=sys.stderr)
+
+
+# ── Pipeline ──────────────────────────────────────────────────────────────────
+
+def run_intake(
+    project_root: Path,
+    input_dir: Optional[Path] = None,
+    force: bool = False,
+    project_name: str = "",
+    progress_callback: Optional[Callable[[str, int], None]] = None,
+) -> IntakeResult:
+    """
+    Run the full Documentation Intake & Normalization phase.
+
+    Args:
+        project_root: Repository root.
+        input_dir:    Documentation input directory (default: project_root/input/documentation).
+        force:        Re-run even if input hashes haven't changed.
+        project_name: Override project name in the canonical model.
+
+    Returns:
+        IntakeResult with the canonical model and viability report.
+    """
+    def report(label: str, percent: int) -> None:
+        _log(label)
+        if progress_callback:
+            progress_callback(label, percent)
+
+    _log("Starting Documentation Intake & Normalization phase …")
+
+    # ── Step 1: Discovery ────────────────────────────────────────────────────
+    report("Step 1/8 — Discovering documentation …", 0)
+    inventory = _discovery.discover(project_root, input_dir)
+
+    if not inventory.documents:
+        _log("ERROR: No documents found in input directory.")
+        return IntakeResult(
+            success=False,
+            model=None,
+            viability=None,
+            errors=[
+                f"No documents found in '{inventory.input_dir}'. "
+                "Place functional documentation there before starting the migration."
+            ],
+        )
+
+    processable = inventory.processable()
+    _log(
+        f"  Found {len(inventory.documents)} document(s); "
+        f"{len(processable)} processable, "
+        f"{inventory.unsupported_count} unsupported, "
+        f"{inventory.empty_count} empty."
+    )
+
+    # ── Step 2: Idempotency check ────────────────────────────────────────────
+    # When force=True (user explicitly asked to re-normalise) we process ALL
+    # documents including ones generated by a previous intake run.
+    # In the normal (incremental) path we only hash originals to avoid a
+    # spurious cache miss caused by our own output files.
+    if force:
+        original_processable = processable
+    else:
+        original_processable = [
+            d for d in processable
+            if not _is_intake_generated(d.path, project_root)
+        ]
+    current_hashes = {d.path: d.sha256 for d in original_processable if d.sha256}
+    if not force and not _store.needs_reprocessing(current_hashes, project_root):
+        _log("  Input unchanged — loading cached canonical model.")
+        stored = _store.load_stored_model(project_root)
+        if stored:
+            # Rebuild lightweight result from stored data
+            return _result_from_stored(stored)
+
+    # ── Step 3: Validate existence ───────────────────────────────────────────
+    report("Step 2/8 — Validating documentation existence …", 12)
+    if not original_processable:
+        errs = []
+        if inventory.unsupported_count:
+            errs.append(
+                f"{inventory.unsupported_count} document(s) with unsupported formats detected "
+                "(see pre-migration/documentation-index/inventory.json for details)."
+            )
+        if inventory.empty_count:
+            errs.append(f"{inventory.empty_count} empty document(s) found.")
+        errs.append("No processable documents available. Cannot continue.")
+        return IntakeResult(success=False, model=None, viability=None, errors=errs)
+
+    # ── Step 4: Parsing ──────────────────────────────────────────────────────
+    report(f"Step 3/8 — Parsing {len(original_processable)} document(s) …", 25)
+    parsed_docs = []
+    parse_warnings = []
+    for entry in original_processable:
+        path = project_root / entry.path
+        parsed = _parsers.parse(path, entry.detected_format)
+        if parsed.parse_error:
+            parse_warnings.append(
+                f"Parse warning for '{entry.path}': {parsed.parse_error}"
+            )
+        parsed_docs.append(parsed)
+
+    if not parsed_docs:
+        return IntakeResult(
+            success=False,
+            model=None,
+            viability=None,
+            errors=["All documents failed to parse."],
+            warnings=parse_warnings,
+        )
+
+    # ── Step 5: Extraction ───────────────────────────────────────────────────
+    report("Step 4/8 — Extracting functional elements …", 38)
+    results = [_extractor.extract(pd) for pd in parsed_docs]
+
+    # ── Step 6: Normalisation ────────────────────────────────────────────────
+    report("Step 5/8 — Normalising into canonical model …", 50)
+    model = _normalizer.normalise(results, inventory, project_name=project_name)
+
+    # ── Step 7: Viability evaluation ─────────────────────────────────────────
+    report("Step 6/8 — Evaluating viability …", 62)
+    viability = _validator.evaluate(model)
+    model.viability = viability
+    model.input_hashes = current_hashes
+
+    _log(f"  Viability: {viability.level.value} — {viability.summary}")
+
+    # ── Step 8: Engine adapter metadata ────────────────────────────────────
+    report("Step 7/8 — Preparing engine metadata without modifying input …", 75)
+    _artifact_gen.generate_launcher_artefacts(model, project_root)
+
+    # ── Step 8b: Write pre-migration artefacts ───────────────────────────────
+    report("Step 8/8 — Writing pre-migration artefacts …", 88)
+    intake_dir = _artifact_gen.write_workspace_artefacts(model, project_root)
+    _log(f"  Artefacts written to {intake_dir}")
+
+    report("Documentation Intake phase complete.", 100)
+
+    return IntakeResult(
+        success=True,
+        model=model,
+        viability=viability,
+        warnings=parse_warnings + [w.description for w in model.global_warnings],
+    )
+
+
+def _is_intake_generated(rel_path: str, project_root: Path) -> bool:
+    """True for .md files created by the artifact_gen adapter.
+
+    Detection is based on the generated_by marker in the file content,
+    not on directory naming conventions.
+    """
+    if not rel_path.endswith(".md"):
+        return False
+    full_path = project_root / rel_path
+    try:
+        sample = full_path.read_text(encoding="utf-8", errors="replace")[:300]
+        return "generated_by**: doc_intake" in sample or "| **generated_by**: doc_intake" in sample
+    except OSError:
+        return False
+
+
+def _result_from_stored(data: dict) -> IntakeResult:
+    """Reconstruct a lightweight IntakeResult from a stored JSON dict."""
+
+    from .model import ViabilityLevel, ViabilityReport
+
+    viability_data = data.get("viability") or {}
+    level_str = viability_data.get("level", "UNKNOWN")
+    try:
+        level = ViabilityLevel(level_str)
+    except ValueError:
+        level = ViabilityLevel.REQUIRES_REVIEW
+
+    viability = ViabilityReport(
+        level=level,
+        summary=viability_data.get("summary", "Loaded from cache."),
+        module_count=viability_data.get("module_count", 0),
+        submodule_count=viability_data.get("submodule_count", 0),
+        evidence_count=viability_data.get("evidence_count", 0),
+        gap_count=viability_data.get("gap_count", 0),
+        warning_count=viability_data.get("warning_count", 0),
+        blocking_warning_count=viability_data.get("blocking_warning_count", 0),
+        reasons=list(viability_data.get("reasons") or []),
+        recommendations=list(viability_data.get("recommendations") or []),
+        requires_human_review=list(viability_data.get("requires_human_review") or []),
+    )
+
+    return IntakeResult(
+        success=True,
+        model=None,      # full model not reconstructed from cache for performance
+        viability=viability,
+        was_cached=True,
+    )

@@ -1,0 +1,44 @@
+# Dependencias, builds y caches
+node_modules/
+dashboard/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+*.egg-info/
+.coverage
+coverage.xml
+htmlcov/
+*.log
+
+# Entorno local y secretos
+.env
+.env.*
+!.env.example
+
+# IDE y sistema
+.idea/
+.vscode/
+.DS_Store
+.mockgen/
+.mockgen-launcher.json
+
+# Ejecucion: todo lo que genera la herramienta
+output/
+state/
+.codegraph/
+pre-migration/*
+!pre-migration/legacy-doc-prep/
+stack-imports/*
+!stack-imports/.gitkeep
+
+# input: solo se versionan los directorios vacios (con .gitkeep)
+input/**
+!input/
+!input/code/
+!input/db/
+!input/documentation/
+!input/libs/
+!input/*/.gitkeep

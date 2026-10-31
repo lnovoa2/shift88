@@ -1,0 +1,136 @@
+version: 1.0
+id: module-ordering-policy
+title: Module Migration Order
+description: >
+  Produces a topological migration order for all modules and submodules
+  by reasoning from module/submodule titles (no file content reads).
+  The output replaces pre-migration/documentation-index/migration-order.json
+  with mandatory: true so mg.py uses it as the execution order.
+
+output:
+  path: pre-migration/documentation-index/migration-order.json
+  mandatory: true
+
+prompt: |
+  ## Task: Derive module migration order
+
+  You are analysing the functional documentation of a legacy Java application
+  to produce the optimal sequential migration order.
+
+  ## Input
+
+  The documentation lives in `input/documentation/`. Each directory is a module;
+  each `.md` file inside is a submodule.
+
+  Steps:
+  1. List every directory in `input/documentation/` — each is a module.
+  2. For each module list its `.md` files (submodules), ignoring
+     `*-submodulos-json-extracted.json` and `*-json-extracted.json` files.
+  3. Reason about what each module/submodule likely does and which others it
+     depends on. Use BOTH the on-disk directory/file names AND the
+     "Documentation content digest" appended after this policy (it carries each
+     submodule's title, purpose, actors/consumers and tier). Apply domain
+     knowledge of typical Java application layering:
+       - Dependency/integration inventory that identifies corporate libraries, shared
+         runtime replacements, build-critical dependencies, datasource/auth/logging/config
+         adapters, or reusable common libraries → foundation layer (migrate first).
+         Do not classify a module named dependencies/integrations as meta documentation
+         unless the name explicitly says assets, changelog, ADR, README, or documentation-only.
+       - Exceptions, errors, constants, config → lowest layer (migrate first)
+       - Logging, metrics, auditing → low layer
+       - Database access, repositories, entities → infrastructure layer
+       - Security, auth, permissions → security layer
+       - Shared utilities, helpers, converters → utility layer
+       - External integrations, clients, adapters → integration layer
+       - Business logic, services, domain → business layer
+       - UI workflows, controllers, views, presenters → presentation layer
+       - Reporting, exports, imports → highest layer (migrate last)
+     Infer the layer from the name. When the name is ambiguous, use MEDIUM
+     confidence; when the name clearly maps to a layer, use HIGH.
+  4. Build a dependency graph: module A → module B means A depends on B
+     (B must migrate before A).
+  5. Produce a topological sort. Within the same dependency level, order by:
+       - Dependency/integration foundation packs first when they define shared libraries,
+         externalized replacements or corporate adapters used by other modules
+       - Foundation layers next (exceptions, logging, DB access, config, security)
+       - Shared utilities and integrations next
+       - Business logic and UI workflows last
+       - Reporting/export always last
+  6. For each module produce a submodule order applying the same logic
+     (dependencies within the module, then same priority heuristic).
+  7. The digest is authoritative for purpose/actors/tier. You MAY read specific
+     `.md` files to disambiguate a dependency, but keep reads bounded — do not
+     bulk-read the documentation and do not read source code.
+
+  ## Output contract
+
+  Write the result to `pre-migration/documentation-index/migration-order.json`
+  using the Write tool. The JSON must match this schema exactly:
+
+  ```json
+  {
+    "generated_at": "<ISO-8601 timestamp>",
+    "project_name": "<inferred from docs or project.config.json>",
+    "mandatory": true,
+    "manual_selection_allowed": true,
+    "confidence": "HIGH|MEDIUM|LOW",
+    "source": "LLM topological analysis of input/documentation/",
+    "notes": ["<brief explanation of the ordering rationale>"],
+    "modules": [
+      {
+        "order": 1,
+        "id": "<snake_case module id>",
+        "title": "<module title>",
+        "launcher_dir_name": "<exact directory name in input/documentation/>",
+        "priority": 0,
+        "reason": "<why this module comes at this position>",
+        "submodules": [
+          {
+            "sequence": 1,
+            "module_order": 1,
+            "submodule_order": 1,
+            "module": "<launcher_dir_name>",
+            "module_title": "<module title>",
+            "submodule": "<submodule title, strip numeric prefix>",
+            "source_files": ["<repo-relative path to .md file>"],
+            "migration_status": "MIGRATABLE",
+            "reason": "<why this submodule comes at this position>"
+          }
+        ]
+      }
+    ]
+  }
+  ```
+
+  Rules:
+  - `launcher_dir_name` must be the EXACT directory name as it appears on disk.
+  - `submodule` must be the title without leading numeric prefix (e.g. "03-Gestión" → "Gestión").
+  - `order` is 1-based global module rank.
+  - `sequence` is the 1-based global submodule rank across ALL modules in order.
+  - `submodule_order` is the 1-based rank within the parent module.
+  - Do NOT omit any module or submodule found in input/documentation/.
+  - Set `confidence: HIGH` if names clearly map to known layers with obvious ordering,
+    `MEDIUM` if some names are ambiguous but most are identifiable,
+    `LOW` if most names are opaque or unrecognizable.
+  - If `input/documentation/` is empty or unreadable, write a minimal JSON
+    with `"mandatory": false` and `"confidence": "LOW"` and stop.
+checklist:
+  when: "Pre-migration module ordering run that writes pre-migration/documentation-index/migration-order.json (mandatory: true; used by mg.py as the execution order)."
+  analyst:
+    - "Reason from module/submodule titles and the appended Documentation content digest; never read source code."
+    - "List every directory in `input/documentation/` as a module and each of its `.md` files as a submodule; ignore `*-submodulos-json-extracted.json` and `*-json-extracted.json` files."
+    - "Infer each module's layer from on-disk names and the digest (title, purpose, actors/consumers, tier); use HIGH confidence when a name clearly maps to a layer and MEDIUM when it is ambiguous."
+    - "Classify dependency/integration inventories (corporate libraries, shared runtime replacements, build-critical dependencies, datasource/auth/logging/config adapters, reusable common libraries) as the foundation layer migrated first."
+    - "Never classify a module named dependencies/integrations as meta documentation unless its name explicitly says assets, changelog, ADR, README or documentation-only."
+    - "Layer order: exceptions, errors, constants, config (lowest, first); logging, metrics, auditing; database access, repositories, entities; security, auth, permissions; shared utilities, helpers, converters; external integrations, clients, adapters; business logic, services, domain; UI workflows, controllers, views, presenters; reporting, exports, imports (highest, last)."
+    - "Build a dependency graph where A -> B means A depends on B and B migrates before A; produce a topological sort."
+    - "Within one dependency level order: dependency/integration foundation packs that define shared libraries, externalized replacements or corporate adapters; then exceptions, logging, DB access, config, security; then shared utilities and integrations; then business logic and UI workflows; reporting/export always last."
+    - "Order each module's submodules with the same logic: in-module dependencies first, then the same priority heuristic."
+    - "Treat the digest as authoritative for purpose, actors and tier; read a specific `.md` only to disambiguate a dependency; keep reads bounded and never bulk-read documentation."
+    - "Write `pre-migration/documentation-index/migration-order.json` with the Write tool, matching the exact JSON schema in the prompt."
+    - "Set `launcher_dir_name` to the EXACT on-disk directory name."
+    - "Set `submodule` to the title without its leading numeric prefix (e.g. \"03-Gestión\" -> \"Gestión\")."
+    - "Set `order` as the 1-based global module rank, `sequence` as the 1-based global submodule rank across all modules, and `submodule_order` as the 1-based rank within the parent module."
+    - "Never omit any module or submodule found in input/documentation/."
+    - "Set `confidence: HIGH` when names clearly map to known layers with obvious ordering, `MEDIUM` when some names are ambiguous but most are identifiable, `LOW` when most names are opaque."
+    - "If `input/documentation/` is empty or unreadable: write a minimal JSON with `\"mandatory\": false` and `\"confidence\": \"LOW\"`, then stop."

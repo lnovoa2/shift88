@@ -1,0 +1,174 @@
+/* Fuentes: se cargan de Google Fonts; sin red caen a las fuentes del sistema */
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500&family=Share+Tech+Mono&family=Orbitron:wght@500;700&display=swap');
+
+/* ================================================================
+   Futuro Perfecto — Design Tokens
+   Mismos nombres de variable que design-system/css/tokens.css (drop-in),
+   con tematizacion por "era" (1998 -> 2026) via [data-era="0..3"].
+   Sin data-era se usa la era 3 (2026 · Futuro perfecto).
+   Fuente: tokens/tokens.json.
+   ================================================================ */
+:root,
+[data-era="3"] {
+  color-scheme: dark;
+
+  /* ── Era 3 · 2026 · Futuro perfecto (por defecto) ── */
+  --bg:       #050816;
+  --surface:  #0d1431;
+  --border:   #2a3a7a;
+  --text:     #eaf2ff;
+  --muted:    #9db0e8;
+  --accent:   #3df2ff;
+  --accent2:  #b06bff;
+  --car:      #a8eeff;
+  --accent-rgb: 61, 242, 255;
+  --rad:      18px;
+  --glow:     18;
+  --scan:     0;
+  --seg:      0;
+  --grid:     1;
+  --font-body:    Barlow, system-ui, sans-serif;
+  --font-heading: Orbitron, system-ui, sans-serif;
+  --on-accent:    #04100a;
+}
+
+[data-era="0"] { /* 1998 · Pasado analógico */
+  --bg: #020a04; --surface: #04130a; --border: #12361c; --text: #3dff7a; --muted: #27b358;
+  --accent: #3dff7a; --accent2: #1f9e4b; --car: #27b358; --accent-rgb: 61, 255, 122;
+  --rad: 0px; --glow: 8; --scan: .32; --seg: 1; --grid: 0;
+  --font-body: 'Share Tech Mono', ui-monospace, monospace;
+  --font-heading: 'Share Tech Mono', ui-monospace, monospace;
+}
+[data-era="1"] { /* 2008 · Circuitos temporales */
+  --bg: #0b0c10; --surface: #12141a; --border: #2a2f38; --text: #e8eaed; --muted: #9aa1ab;
+  --accent: #ffb020; --accent2: #b8bec6; --car: #b8bec6; --accent-rgb: 255, 176, 32;
+  --rad: 4px; --glow: 0; --scan: .07; --seg: .4; --grid: 0;
+  --font-body: 'Barlow Condensed', system-ui, sans-serif;
+  --font-heading: 'Barlow Condensed', system-ui, sans-serif;
+}
+[data-era="4"] { /* Part III · 1885 · Salvaje Oeste */
+  --bg: #140d07; --surface: #20150b; --border: #5a3d1e; --text: #f3e2c0; --muted: #c2a36e;
+  --accent: #e0a030; --accent2: #b5532a; --car: #d8b070; --accent-rgb: 224, 160, 48;
+  --rad: 6px; --glow: 0; --scan: 0; --seg: 0; --grid: 0;
+  --font-body: Barlow, system-ui, sans-serif;
+  --font-heading: 'Barlow Condensed', system-ui, sans-serif;
+}
+[data-era="2"] { /* 2018 · Ignicion */
+  --bg: #0a0a0c; --surface: #111318; --border: #2b2f36; --text: #ededed; --muted: #a0a4ac;
+  --accent: #ff6a13; --accent2: #ffc21a; --car: #c9ced4; --accent-rgb: 255, 106, 19;
+  --rad: 10px; --glow: 6; --scan: 0; --seg: 0; --grid: 0;
+  --font-body: Barlow, system-ui, sans-serif;
+  --font-heading: 'Barlow Condensed', system-ui, sans-serif;
+}
+
+:root {
+  /* ── Superficies derivadas (compatibles con design-system) ── */
+  --surface2: color-mix(in srgb, var(--surface) 88%, var(--text));
+  --surface3: color-mix(in srgb, var(--surface) 78%, var(--text));
+  --border2:  color-mix(in srgb, var(--border) 70%, var(--text));
+  --text2:    var(--muted);
+  --muted2:   var(--muted);
+
+  /* ── Paleta extendida: fija en todas las eras ── */
+  --green:    #3dff7a;
+  --yellow:   #ffb020;
+  --orange:   #ff6a13;
+  --red:      #ff2a1f;
+  --red-deep: #d4231a;
+  --blue:     #5ab8ff;
+  --steel:    #b8bec6;
+  --teal:     #14b8a6;
+  --pink:     #ec4899;
+  --sky:      #5ab8ff;
+  --sky2:     #3df2ff;
+  --violet:   #b06bff;
+  --violet2:  #c9a0ff;
+
+  /* ── Severidad (semantica constante entre eras) ── */
+  --sev-danger:    var(--red);
+  --sev-warn:      var(--yellow);
+  --sev-info:      var(--blue);
+  --sev-ok:        var(--green);
+  --sev-danger-bg: rgba(255, 42, 31, .15);
+  --sev-warn-bg:   rgba(255, 176, 32, .15);
+  --sev-info-bg:   rgba(90, 184, 255, .15);
+  --sev-ok-bg:     rgba(61, 255, 122, .15);
+
+  /* ── Degradados ── */
+  --grad-strategic:     linear-gradient(135deg, var(--blue), var(--sky2));
+  --grad-functional:    linear-gradient(135deg, var(--orange), var(--yellow));
+  --grad-technical:     linear-gradient(135deg, var(--accent2), var(--accent));
+  --grad-observability: linear-gradient(135deg, var(--violet), var(--violet2));
+  --grad-security:      linear-gradient(135deg, var(--red-deep), var(--red));
+  --grad-hero-title:    linear-gradient(135deg, var(--text) 0%, var(--accent) 60%, var(--accent2) 100%);
+  --grad-progress:      linear-gradient(90deg, var(--accent2), var(--accent));
+  --grad-ignition:      linear-gradient(90deg, var(--orange), var(--yellow) 70%, transparent);
+  --brand-min-h:        28px;
+
+  /* ── Graficos ── */
+  --chart-line:  var(--accent);
+  --chart-fill:  rgba(var(--accent-rgb), .12);
+  --chart-point: var(--accent2);
+  --chart-grid:  var(--border);
+  --chart-label: var(--muted);
+
+  /* ── Tipografia ── */
+  --font-sans: var(--font-body);
+  --font-mono: 'Share Tech Mono', 'Cascadia Code', ui-monospace, monospace;
+  --fs-2xs: .7rem;
+  --fs-xs:  .78rem;
+  --fs-sm:  .875rem;
+  --fs-md:  .95rem;
+  --fs-base: 1rem;
+  --fs-lg:  1.2rem;
+  --fs-xl:  1.5rem;
+  --fs-2xl: 2rem;
+  --fs-hero: clamp(2rem, 5vw, 2.9rem);
+  --fw-medium: 500; /* @kind other */
+  --fw-semibold: 600; /* @kind other */
+  --fw-bold: 700; /* @kind other */
+  --fw-extrabold: 700; /* @kind other */
+  --fw-black: 700; /* @kind other */
+  --lh-tight: 1; /* @kind other */
+  --lh-base: 1.55; /* @kind other */
+  --lh-prose: 1.7; /* @kind other */
+  --ls-label: .06em; /* @kind other */
+  --ls-heading: .04em; /* @kind other */
+
+  /* ── Espaciado ── */
+  --sp-1: 4px;  --sp-2: 8px;  --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
+  --sp-6: 24px; --sp-8: 32px; --sp-12: 48px; --sp-15: 60px; --sp-20: 80px;
+
+  /* ── Radios: escalan con la era (0px -> 18px) ── */
+  --radius-xs:   min(var(--rad), 4px);
+  --radius-xs2:  min(var(--rad), 6px);
+  --radius-sm:   min(var(--rad), 8px);
+  --radius:      var(--rad);
+  --radius-pill: min(var(--rad), 99px);
+
+  /* ── Sombras y brillo ── */
+  --glow-shadow: 0 0 calc(var(--glow) * 1px) rgba(var(--accent-rgb), .45);
+  --shadow:    0 8px 32px rgba(0, 0, 0, .6);
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, .4);
+
+  /* ── Motion ── */
+  --dur-fast: .12s; /* @kind other */
+  --dur-base: .2s; /* @kind other */
+  --dur-slide: .28s; /* @kind other */
+  --dur-fill: .7s; /* @kind other */
+  --ease: cubic-bezier(.2, .8, .2, 1); /* @kind other */
+  --dur-shift: .7s; /* @kind other */
+
+  /* ── Capas ── */
+  --z-overlay: 99; /* @kind other */
+  --z-sidebar: 100; /* @kind other */
+  --z-nav: 200; /* @kind other */
+  --z-scanlines: 300; /* @kind other */
+  --z-toast: 400; /* @kind other */
+
+  /* ── Layout ── */
+  --container-max: 1040px;
+  --header-h: 64px;
+  --sidebar-w: 260px;
+  --sidebar-w-collapsed: 60px;
+}

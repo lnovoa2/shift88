@@ -1,0 +1,19 @@
+{
+  "name": "cli:logs",
+  "kind": "cli",
+  "description": "Print the last lines of the active run log (output/logs/runs/<run_id>/launcher.log).",
+  "steps": [
+    {
+      "action": "exec",
+      "command": "./mg logs --tail 200",
+      "cwd": ".",
+      "safe": true,
+      "effect": "Read-only. The dashboard shows the same log in the Technical log panel via GET /api/logs and live over GET /api/logs/stream.",
+      "realCommand": "./mg logs --tail 200"
+    },
+    {
+      "action": "goto",
+      "url": "#/run"
+    }
+  ]
+}

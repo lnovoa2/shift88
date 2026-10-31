@@ -1,0 +1,102 @@
+version: 1.0
+id: message-catalog-policy
+title: Backend Message Catalog Policy
+status: ACTIVE
+
+purpose: >
+  Centralize technical backend messages used by logs, exceptions and error
+  responses without hardcoding application-specific package names.
+
+location:
+  default: >
+    src/main/java/<root-package-path>/infrastructure/messages/TechnicalMessages.java,
+    where <root-package-path> is backend.root_package with dots replaced by slashes
+  contextual: >
+    Larger modules may use a bounded-context catalog under the same
+    infrastructure.messages package, with a clear name such as
+    BillingTechnicalMessages or XcomTechnicalMessages.
+
+structure:
+  package_suffix: infrastructure.messages
+  requirements:
+    - class name must describe the technical responsibility or bounded context
+    - final class with a private constructor
+    - public static final String constants
+    - constant names in UPPER_SNAKE_CASE and descriptive of their use
+    - preserve the exact required functional message text
+    - do not create vague catch-all names such as Messages, MessagesGeneral, UtilsMessages or CommonMessages
+
+scope:
+  centralize:
+    - stable or repeated log message literals
+    - exception messages that define an operator/developer diagnostic
+    - technical error response messages exposed by backend APIs
+  do_not_centralize:
+    - SQL, JPQL, XML, JSON or protocol payload literals
+    - business codes and persistence column/table names
+    - user-facing frontend text managed by i18n
+    - dynamic values that must remain parameters
+
+agent_requirements:
+  analyst:
+    - detect relevant technical string messages with CodeGraph symbol/text queries when needed
+    - include the exact technical message catalog path in the backend Scope Manifest when centralizable backend messages exist
+    - enumerate required constants and their source evidence in the task pack
+  backend:
+    - create or update the technical message catalog before using its constants
+    - use catalog constants for centralizable log calls, thrown exceptions and technical error responses
+    - use project.config.json backend.root_package to resolve the package and path
+    - prefer TechnicalMessages by default; use a bounded-context name only when it improves modularity
+    - keep dynamic values as format arguments or exception parameters
+  validator:
+    - verify a technical message catalog exists at the exact declared path when the backend uses centralizable technical messages
+    - detect technical string literals directly used in logging, thrown exceptions and error responses
+    - report a defect for technical message literals not referenced through the selected catalog
+    - report a defect for vague catalog names, arbitrary duplicate catalogs or incorrect package placement
+  fix:
+    - preserve the catalog rule when correcting defects
+    - move newly discovered technical literals into the selected catalog instead of hardcoding them
+
+examples:
+  bad: |
+    log.log(Level.SEVERE, "Error generating XCOM weekly file", e);
+    throw new RuntimeException("XCOM weekly file generation failed", e);
+  good: |
+    log.log(Level.SEVERE, XcomTechnicalMessages.ERROR_GENERATING_WEEKLY_FILE, e);
+    throw new RuntimeException(XcomTechnicalMessages.WEEKLY_FILE_GENERATION_FAILED, e);
+checklist:
+  when: "Backend scope creates or modifies centralizable logs, exceptions or technical error responses."
+  analyst:
+    - "Detect relevant technical string messages with CodeGraph symbol/text queries when needed."
+    - "If centralizable backend messages exist: include the exact technical message catalog path in the backend Scope Manifest."
+    - "Place the catalog at src/main/java/<root-package-path>/infrastructure/messages/TechnicalMessages.java (<root-package-path> = backend.root_package with dots replaced by slashes); larger modules may use a bounded-context catalog in the same infrastructure.messages package with a clear name such as BillingTechnicalMessages or XcomTechnicalMessages."
+    - "Enumerate the required constants and their source evidence in the task pack."
+    - "Centralize stable or repeated log message literals, exception messages that define an operator/developer diagnostic, and technical error response messages exposed by backend APIs."
+    - "Never centralize SQL, JPQL, XML, JSON or protocol payload literals, business codes, persistence column/table names, user-facing frontend text managed by i18n, or dynamic values that must remain parameters."
+  backend:
+    - "Create or update the technical message catalog before using its constants."
+    - "Use catalog constants for centralizable log calls, thrown exceptions and technical error responses."
+    - "Resolve the package and path from project.config.json backend.root_package."
+    - "Prefer TechnicalMessages by default; use a bounded-context name only when it improves modularity."
+    - "Keep dynamic values as format arguments or exception parameters."
+    - "Place the catalog at src/main/java/<root-package-path>/infrastructure/messages/TechnicalMessages.java (<root-package-path> = backend.root_package with dots replaced by slashes); larger modules may use a bounded-context catalog in the same infrastructure.messages package with a clear name such as BillingTechnicalMessages or XcomTechnicalMessages."
+    - "Name the class after its technical responsibility or bounded context; never use vague catch-all names such as Messages, MessagesGeneral, UtilsMessages or CommonMessages."
+    - "Make it a final class with a private constructor and public static final String constants named in descriptive UPPER_SNAKE_CASE."
+    - "Preserve the exact required functional message text."
+    - "Centralize stable or repeated log message literals, exception messages that define an operator/developer diagnostic, and technical error response messages exposed by backend APIs."
+    - "Never centralize SQL, JPQL, XML, JSON or protocol payload literals, business codes, persistence column/table names, user-facing frontend text managed by i18n, or dynamic values that must remain parameters."
+    - "Write `log.log(Level.SEVERE, XcomTechnicalMessages.ERROR_GENERATING_WEEKLY_FILE, e);` / `throw new RuntimeException(XcomTechnicalMessages.WEEKLY_FILE_GENERATION_FAILED, e);`, never `log.log(Level.SEVERE, \"Error generating XCOM weekly file\", e);` / `throw new RuntimeException(\"XCOM weekly file generation failed\", e);`."
+  validator:
+    - "If the backend uses centralizable technical messages: verify a technical message catalog exists at the exact declared path."
+    - "Detect technical string literals used directly in logging, thrown exceptions and error responses."
+    - "Report a defect for technical message literals not referenced through the selected catalog."
+    - "Report a defect for vague catalog names, arbitrary duplicate catalogs or incorrect package placement (outside infrastructure.messages)."
+  fix:
+    - "Preserve the catalog rule when correcting defects."
+    - "Move newly discovered technical literals into the selected catalog instead of hardcoding them."
+    - "Name the class after its technical responsibility or bounded context; never use vague catch-all names such as Messages, MessagesGeneral, UtilsMessages or CommonMessages."
+    - "Make it a final class with a private constructor and public static final String constants named in descriptive UPPER_SNAKE_CASE."
+    - "Preserve the exact required functional message text."
+    - "Centralize stable or repeated log message literals, exception messages that define an operator/developer diagnostic, and technical error response messages exposed by backend APIs."
+    - "Never centralize SQL, JPQL, XML, JSON or protocol payload literals, business codes, persistence column/table names, user-facing frontend text managed by i18n, or dynamic values that must remain parameters."
+    - "Write `log.log(Level.SEVERE, XcomTechnicalMessages.ERROR_GENERATING_WEEKLY_FILE, e);` / `throw new RuntimeException(XcomTechnicalMessages.WEEKLY_FILE_GENERATION_FAILED, e);`, never `log.log(Level.SEVERE, \"Error generating XCOM weekly file\", e);` / `throw new RuntimeException(\"XCOM weekly file generation failed\", e);`."
